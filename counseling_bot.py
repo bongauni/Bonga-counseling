@@ -13,6 +13,7 @@ Setup:
 """
 
 import os
+import re
 import logging
 import asyncio
 from datetime import datetime
@@ -94,7 +95,7 @@ async def admin_only_check(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 # ─── CONVERSATION STATES ───────────────────────────────────────────────────────
 REG_SEX, REG_LANG, CONNECT_TOPIC, COUNSELOR_SEX = range(4)
-ADMIN_ADD_ID, ADMIN_ADD_SEX, ADMIN_RESET_ID, ADMIN_BROADCAST = range(4, 8)
+ADMIN_ADD_USERNAME, ADMIN_ADD_SEX, ADMIN_RESET_ID, ADMIN_BROADCAST = range(4, 8)
 
 # ─── KEYBOARDS ─────────────────────────────────────────────────────────────────
 USER_KEYBOARD = ReplyKeyboardMarkup(
@@ -230,6 +231,35 @@ def _update_counselor(cid: str, data: dict) -> dict | None:
 def _delete_counselor(cid: str) -> dict | None:
     res = supabase.table("counselors").delete().eq("user_id", cid).execute()
     return res.data[0] if res.data else None
+
+# Invites: usernames added by an admin who have not sent /start yet
+def _add_invite(username: str, sex: str) -> None:
+    supabase.table("counselor_invites").upsert({"username": username, "sex": sex}).execute()
+
+def _get_invite(username: str) -> dict | None:
+    res = supabase.table("counselor_invites").select("*").eq("username", username).execute()
+    return res.data[0] if res.data else None
+
+def _list_invites() -> list:
+    res = supabase.table("counselor_invites").select("*").execute()
+    return res.data if res.data else []
+
+def _delete_invite(username: str) -> None:
+    supabase.table("counselor_invites").delete().eq("username", username).execute()
+
+def _claim_invite(cid: str, username: str) -> None:
+    invite = _get_invite(username)
+    if not invite:
+        return
+    # Don't overwrite an existing counselor, who may be in a session
+    if not _get_counselor(cid):
+        _upsert_counselor(cid, {
+            "sex": invite["sex"],
+            "available": True,
+            "manually_busy": False,
+            "current_user_id": None
+        })
+    _delete_invite(username)
 
 def _find_available_counselor(user_sex: str) -> str | None:
     sex_val = user_sex.lower() if user_sex else ""
@@ -415,9 +445,31 @@ async def is_counselor(uid: int) -> bool:
     c = await get_counselor_db(str(uid))
     return c is not None
 
+async def claim_invite(user) -> None:
+    if not user.username:
+        return
+    try:
+        await asyncio.to_thread(_claim_invite, str(user.id), user.username.lower())
+    except Exception as e:
+        logger.error("Error claiming counselor invite: %s", e)
+
+async def display_name(context: ContextTypes.DEFAULT_TYPE, cid: str) -> str:
+    """Current @username for an ID, falling back to name or ID."""
+    try:
+        chat = await context.bot.get_chat(int(cid))
+        if chat.username:
+            return f"@{chat.username}"
+        return f"{chat.full_name} (ID {cid})"
+    except Exception as e:
+        logger.warning("Could not look up counselor %s: %s", cid, e)
+        return f"ID {cid}"
+
 # ─── USER REGISTRATION & /start ────────────────────────────────────────────────
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     uid = update.effective_user.id
+
+    # Turn a pending username invite into a counselor record
+    await claim_invite(update.effective_user)
 
     # Admin check
     if is_admin(uid):
@@ -977,7 +1029,8 @@ async def admin_list_counselors(update: Update, context: ContextTypes.DEFAULT_TY
         return
     try:
         counselors = await asyncio.to_thread(_db_list_counselors)
-        if not counselors:
+        invites = await asyncio.to_thread(_list_invites)
+        if not counselors and not invites:
             await update.message.reply_text("No counselors registered in Supabase.")
             return
         
@@ -985,7 +1038,10 @@ async def admin_list_counselors(update: Update, context: ContextTypes.DEFAULT_TY
         for c in counselors:
             status = "🟢 Available" if (c.get("available") and not c.get("manually_busy")) else ("🟡 Connected" if c.get("current_user_id") else "🔴 Busy")
             gender = (c.get("sex") or "Not set").capitalize()
-            lines.append(f"ID: {c['user_id']} | Sex: {gender} | Status: {status}")
+            name = await display_name(context, c["user_id"])
+            lines.append(f"{name} | Sex: {gender} | Status: {status}")
+        for i in invites:
+            lines.append(f"@{i['username']} | Sex: {i['sex'].capitalize()} | Status: ⏳ Waiting for /start")
             
         await update.message.reply_text("\n".join(lines))
     except Exception as e:
@@ -997,17 +1053,21 @@ async def admin_remove_counselor_inline(update: Update, context: ContextTypes.DE
         return
     try:
         counselors = await asyncio.to_thread(_db_list_counselors)
-        if not counselors:
+        invites = await asyncio.to_thread(_list_invites)
+        if not counselors and not invites:
             await update.message.reply_text("No counselors found.")
             return
         
         keyboard = []
         for c in counselors:
             cid = c["user_id"]
-            sex_icon = "👨" if c.get("sex", "").lower() == "male" else "👩"
+            sex_icon = "👨" if (c.get("sex") or "").lower() == "male" else "👩"
             status_icon = "🟢" if (c.get("available") and not c.get("manually_busy")) else ("🟡" if c.get("current_user_id") else "🔴")
-            btn_text = f"ID: {cid} {sex_icon} {status_icon}"
+            btn_text = f"{await display_name(context, cid)} {sex_icon} {status_icon}"
             keyboard.append([InlineKeyboardButton(btn_text, callback_data=f"remove_counselor:{cid}")])
+        for i in invites:
+            name = i["username"]
+            keyboard.append([InlineKeyboardButton(f"@{name} ⏳ pending", callback_data=f"remove_invite:{name}")])
         
         await update.message.reply_text(
             "Select a counselor to remove from Supabase (this cannot be undone):",
@@ -1026,6 +1086,15 @@ async def remove_counselor_callback(update: Update, context: ContextTypes.DEFAUL
         
     data = query.data
     prefix, cid = data.split(":", 1)
+
+    if prefix == "remove_invite":
+        try:
+            await asyncio.to_thread(_delete_invite, cid)
+            await query.edit_message_text(f"✅ Invite for @{cid} has been cancelled.")
+        except Exception as e:
+            logger.error("Error cancelling invite %s: %s", cid, e)
+            await query.edit_message_text(f"❌ Failed to cancel invite for @{cid}.")
+        return
     
     admin_id = update.effective_user.id
     if str(admin_id) == str(cid):
@@ -1050,8 +1119,9 @@ async def remove_counselor_callback(update: Update, context: ContextTypes.DEFAUL
                 logger.warning("Could not notify user %s on counselor removal: %s", current_user_id, e)
                 
     try:
+        name = await display_name(context, cid)
         await asyncio.to_thread(_delete_counselor, cid)
-        await query.edit_message_text(f"✅ Counselor {cid} has been successfully removed.")
+        await query.edit_message_text(f"✅ Counselor {name} has been successfully removed.")
     except Exception as e:
         logger.error("Error removing counselor %s: %s", cid, e)
         await query.edit_message_text(f"❌ Failed to remove counselor {cid}.")
@@ -1061,12 +1131,12 @@ async def admin_add_counselor_start(update: Update, context: ContextTypes.DEFAUL
     if not await admin_only_check(update, context):
         return ConversationHandler.END
     await update.message.reply_text(
-        "Please send the numeric Telegram User ID of the new counselor:",
+        "Please send the @username of the new counselor:",
         reply_markup=ReplyKeyboardRemove()
     )
-    return ADMIN_ADD_ID
+    return ADMIN_ADD_USERNAME
 
-async def admin_add_counselor_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+async def admin_add_counselor_username(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await admin_only_check(update, context):
         return ConversationHandler.END
     text = update.message.text.strip()
@@ -1074,11 +1144,11 @@ async def admin_add_counselor_id(update: Update, context: ContextTypes.DEFAULT_T
     if text in ["📊 Statistics", "📋 List Counselors", "➖ Remove Counselor", "➕ Add Counselor", "🔄 Reset User Data", "📨 Broadcast Message", "❌ Close Admin Panel"]:
         return await route_admin_button(update, context, text)
         
-    if not text.isdigit():
-        await update.message.reply_text("Invalid ID. Please enter a numeric User ID:")
-        return ADMIN_ADD_ID
+    if not re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]{3,31}", text):
+        await update.message.reply_text("Invalid username. Please send it like @username:")
+        return ADMIN_ADD_USERNAME
 
-    context.user_data["add_counselor_id"] = text
+    context.user_data["add_counselor_username"] = text.lstrip("@").lower()
     await update.message.reply_text(
         "Please select the counselor's sex:",
         reply_markup=ReplyKeyboardMarkup([["Male", "Female"]], one_time_keyboard=True, resize_keyboard=True)
@@ -1100,20 +1170,20 @@ async def admin_add_counselor_sex(update: Update, context: ContextTypes.DEFAULT_
         )
         return ADMIN_ADD_SEX
 
-    cid = context.user_data.get("add_counselor_id")
-    if not cid:
-        await update.message.reply_text("Error: counselor ID missing. Please restart the flow.", reply_markup=ADMIN_KEYBOARD)
+    username = context.user_data.get("add_counselor_username")
+    if not username:
+        await update.message.reply_text("Error: username missing. Please restart the flow.", reply_markup=ADMIN_KEYBOARD)
         return ConversationHandler.END
 
-    c_data = {
-        "sex": text.lower(),
-        "available": True,
-        "manually_busy": False,
-        "current_user_id": None
-    }
-    await upsert_counselor_db(cid, c_data)
+    try:
+        await asyncio.to_thread(_add_invite, username, text.lower())
+    except Exception as e:
+        logger.error("Error adding invite %s: %s", username, e)
+        await update.message.reply_text(f"❌ Failed to add @{username}.", reply_markup=ADMIN_KEYBOARD)
+        return ConversationHandler.END
+
     await update.message.reply_text(
-        f"Counselor {cid} ({text}) successfully added to Supabase.",
+        f"@{username} ({text}) has been invited. Ask them to send /start to the bot to activate.",
         reply_markup=ADMIN_KEYBOARD
     )
     return ConversationHandler.END
@@ -1302,8 +1372,8 @@ def main() -> None:
             MessageHandler(filters.Regex("^📨 Broadcast Message$"), admin_broadcast_start),
         ],
         states={
-            ADMIN_ADD_ID: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_counselor_id)
+            ADMIN_ADD_USERNAME: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_counselor_username)
             ],
             ADMIN_ADD_SEX: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_counselor_sex)
@@ -1328,7 +1398,7 @@ def main() -> None:
     app.add_handler(admin_flow_handler)
 
     # Inline query handler for counselor removal
-    app.add_handler(CallbackQueryHandler(remove_counselor_callback, pattern="^remove_counselor:"))
+    app.add_handler(CallbackQueryHandler(remove_counselor_callback, pattern="^remove_(counselor|invite):"))
 
     # Standard Help command
     app.add_handler(CommandHandler("help", help_command))
