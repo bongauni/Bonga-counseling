@@ -25,6 +25,9 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Update,
+    BotCommand,
+    BotCommandScopeChat,
+    MenuButtonCommands,
 )
 from telegram.ext import (
     Application,
@@ -64,6 +67,7 @@ COUNSELOR_IDS: list[int] = [
     6989476938,
     2034041406,
     439115108,
+    6740750286,
     
     # Add additional counselor IDs here
 ]
@@ -116,6 +120,31 @@ ADMIN_KEYBOARD = ReplyKeyboardMarkup(
     resize_keyboard=True,
     is_persistent=True
 )
+
+# ─── MENU BUTTON COMMANDS ──────────────────────────────────────────────────────
+USER_COMMANDS = [
+    BotCommand("menu", "Show buttons"),
+    BotCommand("connect", "Connect with a counselor"),
+    BotCommand("stop_counseling", "End current session"),
+    BotCommand("chat_history", "View previous messages"),
+    BotCommand("help", "Help"),
+    BotCommand("start", "Start or register"),
+]
+
+COUNSELOR_COMMANDS = [
+    BotCommand("menu", "Show counselor commands"),
+    BotCommand("status", "Current session status"),
+    BotCommand("history", "Chat history"),
+    BotCommand("disconnect", "End current session"),
+    BotCommand("set_available", "Set yourself available"),
+    BotCommand("set_busy", "Set yourself busy"),
+    BotCommand("help", "Help"),
+]
+
+ADMIN_COMMANDS = [
+    BotCommand("menu", "Show admin buttons"),
+    BotCommand("admin", "Open admin panel"),
+]
 
 # ─── TOPIC OPTIONS (bilingual) ────────────────────────────────────────────────
 TOPICS = [
@@ -463,12 +492,42 @@ async def display_name(context: ContextTypes.DEFAULT_TYPE, cid: str) -> str:
         logger.warning("Could not look up counselor %s: %s", cid, e)
         return f"ID {cid}"
 
+async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    uid = update.effective_user.id
+    if is_admin(uid):
+        commands, text, keyboard = ADMIN_COMMANDS, "Admin menu:", ADMIN_KEYBOARD
+    elif await is_counselor(uid):
+        commands, text, keyboard = COUNSELOR_COMMANDS, COUNSELOR_WELCOME_TEXT, ReplyKeyboardRemove()
+    else:
+        user = await get_user_db(str(uid))
+        commands = USER_COMMANDS
+        if user and user.get("registered"):
+            text, keyboard = "Choose an option:", USER_KEYBOARD
+        else:
+            text, keyboard = "Please send /start to register first.", None
+
+    try:
+        await context.bot.set_my_commands(commands, scope=BotCommandScopeChat(update.effective_chat.id))
+    except Exception as e:
+        logger.warning("Could not set commands for %s: %s", uid, e)
+    await update.message.reply_text(text, reply_markup=keyboard)
+
 # ─── USER REGISTRATION & /start ────────────────────────────────────────────────
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     uid = update.effective_user.id
 
     # Turn a pending username invite into a counselor record
     await claim_invite(update.effective_user)
+
+    # Show the right command list in the Menu button for staff
+    staff = ADMIN_COMMANDS if is_admin(uid) else COUNSELOR_COMMANDS if await is_counselor(uid) else None
+    try:
+        if staff:
+            await context.bot.set_my_commands(staff, scope=BotCommandScopeChat(uid))
+        else:
+            await context.bot.delete_my_commands(scope=BotCommandScopeChat(uid))
+    except Exception as e:
+        logger.warning("Could not set commands for %s: %s", uid, e)
 
     # Admin check
     if is_admin(uid):
@@ -1323,6 +1382,8 @@ async def start_health_check_server() -> None:
 
 async def post_init(application: Application) -> None:
     await start_health_check_server()
+    await application.bot.set_my_commands(USER_COMMANDS)
+    await application.bot.set_chat_menu_button(menu_button=MenuButtonCommands())
 
 # ─── MAIN FUNCTION ─────────────────────────────────────────────────────────────
 def main() -> None:
@@ -1398,6 +1459,8 @@ def main() -> None:
 
     # Inline query handler for counselor removal
     app.add_handler(CallbackQueryHandler(remove_counselor_callback, pattern="^remove_(counselor|invite):"))
+
+    app.add_handler(CommandHandler("menu", menu))
 
     # Standard Help command
     app.add_handler(CommandHandler("help", help_command))
