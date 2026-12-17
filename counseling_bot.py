@@ -66,14 +66,16 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 COUNSELOR_IDS: list[int] = [
     6989476938,
     2034041406,
-    439115108,
     
     # Add additional counselor IDs here
 ]
 
 # Admin management config
+# Super admin: always an admin, never a counselor
+SUPER_ADMIN_ID = 439115108
+
 def get_admin_ids() -> set[int]:
-    admin_ids = set()
+    admin_ids = {SUPER_ADMIN_ID}
     admin_ids_str = os.environ.get("ADMIN_IDS", "")
     if admin_ids_str:
         for x in admin_ids_str.split(","):
@@ -278,6 +280,9 @@ def _claim_invite(cid: str, username: str) -> None:
     invite = _get_invite(username)
     if not invite:
         return
+    if cid == str(SUPER_ADMIN_ID):
+        _delete_invite(username)
+        return
     # Don't overwrite an existing counselor, who may be in a session
     if not _get_counselor(cid):
         _upsert_counselor(cid, {
@@ -467,6 +472,8 @@ async def get_counselor_history_user_db(cid: str) -> str | None:
         return None
 
 async def is_counselor(uid: int) -> bool:
+    if uid == SUPER_ADMIN_ID:
+        return False
     if uid in COUNSELOR_IDS:
         return True
     c = await get_counselor_db(str(uid))
@@ -1379,7 +1386,29 @@ async def start_health_check_server() -> None:
     await site.start()
     logger.info("Health check server started on port %d", port)
 
+async def remove_super_admin_counselor(bot) -> None:
+    """Delete any old counselor record so the super admin is never matched."""
+    cid = str(SUPER_ADMIN_ID)
+    try:
+        c = await asyncio.to_thread(_get_counselor, cid)
+        if not c:
+            return
+        await asyncio.to_thread(_delete_counselor, cid)
+        user_id = c.get("current_user_id")
+        if user_id:
+            await asyncio.to_thread(_update_user, user_id, {"counselor_id": None})
+            user = await get_user_db(user_id)
+            lang = (user or {}).get("language")
+            await bot.send_message(
+                chat_id=int(user_id),
+                text=STRINGS.get(lang, STRINGS["English"])["session_ended_by_counselor"],
+                reply_markup=USER_KEYBOARD
+            )
+    except Exception as e:
+        logger.error("Error removing super admin counselor record: %s", e)
+
 async def post_init(application: Application) -> None:
+    await remove_super_admin_counselor(application.bot)
     await start_health_check_server()
     await application.bot.set_my_commands(USER_COMMANDS)
     await application.bot.set_chat_menu_button(menu_button=MenuButtonCommands())
