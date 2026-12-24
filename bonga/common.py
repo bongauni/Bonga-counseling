@@ -10,9 +10,8 @@ def db(context):
 
 
 async def counselor(context, uid):
-    if uid == config.super_admin_id():
-        return None
-    return await db(context).one("counselors", user_id=uid)
+    row = await db(context).one("counselors", user_id=uid)
+    return None if row and row.get("state") == "off" else row  # "off": an admin's mode is switched off
 
 
 async def active_session(context, user_id):

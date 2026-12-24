@@ -259,6 +259,32 @@ async def main():
     assert w.got(V, "No reply from Selam", before)
     print("ok  expiry")
 
+    await w.say(ADMIN, "Counselor Mode")
+    await w.say(ADMIN, "Boss")
+    await w.say(ADMIN, "Male")
+    await w.tap(ADMIN, "tp:2")
+    await w.tap(ADMIN, "tpdone")
+    await w.tap(ADMIN, "spots:2")
+
+    def listed():
+        return "Boss" in str(db.execute("select list_counselors('22') r").fetchone()["r"])
+    assert listed()
+    await w.say(V, "Boss · 2 spots")
+    before = len(w.bot.log)
+    await w.say(ADMIN, "Counselor Mode")
+    assert w.got(ADMIN, "is off", before) and not listed() and w.session(V, ADMIN)["status"] == "rejected"
+    await w.say(ADMIN, "Counselor Mode")
+    assert listed()
+    await w.say(V, "Boss · 2 spots")
+    await w.tap(ADMIN, f"acc:{w.session(V, ADMIN)['id']}")
+    before = len(w.bot.log)
+    await w.say(ADMIN, "Counselor Mode")
+    assert w.got(ADMIN, "End your open chats", before)
+    await w.tap(ADMIN, f"end:{w.session(V, ADMIN)['id']}")
+    await w.say(ADMIN, "Counselor Mode")
+    assert not listed()
+    print("ok  admin counselor mode on and off")
+
     for text in ("Statistics", "List Counselors", "Remove Counselor"):
         await w.say(ADMIN, text)
     await w.tap(ADMIN, f"rm:{B}")

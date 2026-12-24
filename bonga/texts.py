@@ -20,12 +20,13 @@ BUTTONS = {
     "remove":    ("Remove Counselor", None, "danger"),
     "reset":     ("Reset User Data", None, "danger"),
     "broadcast": ("Broadcast", None, None),
+    "mode":      ("Counselor Mode", None, "success"),
     "close":     ("Close Panel", None, None),
 }
 
 USER_MENU = [["find"], ["requests", "end"], ["history", "topics"], ["help", "report"], ["urgent"]]
 COUNSELOR_MENU = [["counselees"], ["settings", "history"], ["end", "report"], ["help"]]
-ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["close"]]
+ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["mode"], ["close"]]
 
 MESSAGES = {
     "welcome": ("Welcome to the anonymous counseling service.\nChoose your language.", None),

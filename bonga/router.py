@@ -3,7 +3,40 @@ from . import admin, common, config, counselor, relay, ui, user
 from .common import db
 from .texts import ADMIN_MENU, USER_MENU, COUNSELOR_MENU, action_of, t
 
-ADMIN_ACTIONS = {"stats", "list", "add", "remove", "reset", "broadcast", "close"}
+ADMIN_ACTIONS = {"stats", "list", "add", "remove", "reset", "broadcast", "mode", "close"}
+
+
+async def toggle_counselor_mode(update, context, uid):
+    """Lets an admin act as a counselor, for testing or to help out."""
+    store = db(context)
+    context.user_data.pop("admin", None)
+    row = await store.one("counselors", user_id=uid)
+    say = update.effective_message.reply_text
+
+    if row and row.get("state") != "off":  # turn off
+        if await store.one("sessions", counselor_id=uid, status="active"):
+            return await say("End your open chats first, then turn Counselor Mode off.")
+        for p in await store.select("sessions", {"counselor_id": uid, "status": "pending"}):
+            await store.rpc("close_request", p_session=p["id"], p_actor=uid, p_status="rejected")
+            lang = await common.lang_of(context, p["user_id"])
+            await ui.send(context.bot, p["user_id"], t("rejected", lang, name=row.get("nickname") or "Counselor"))
+        await store.update("counselors", {"state": "off", "status": "away"}, user_id=uid)
+        return await say("Counselor Mode is off.", reply_markup=ui.menu(ADMIN_MENU))
+
+    if row:
+        await store.update("counselors", {"state": None, "status": "available"}, user_id=uid)
+    else:
+        await store.insert("counselors", {"user_id": uid, "state": "nickname"})
+    await say("Counselor Mode is on. Send /admin, then Counselor Mode, to turn it off.")
+    c = await store.one("counselors", user_id=uid)
+    if not c.get("nickname"):
+        return await counselor.go(update, context, c, "nickname")
+    if not c.get("sex"):
+        return await counselor.go(update, context, c, "sex")
+    if not await common.topic_ids(context, "counselor_topics", uid):
+        return await counselor.go(update, context, c, "topics")
+    await say("You're available.", reply_markup=ui.menu(COUNSELOR_MENU))
+    await common.notify_waitlist(context)
 
 
 async def claim_invite(context, tg_user):
@@ -47,6 +80,8 @@ async def message(update, context):
     action = action_of((update.message.text or "").strip())
     is_admin = uid in config.admin_ids()
 
+    if is_admin and action == "mode":
+        return await toggle_counselor_mode(update, context, uid)
     if is_admin and action in ADMIN_ACTIONS:
         if action != "close":
             return await admin.handle(update, context, action)
