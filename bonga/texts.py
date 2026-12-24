@@ -1,0 +1,115 @@
+"""Every label and message. Users see their language; counselor and admin screens are English."""
+
+# action -> (English, Amharic, style). Styles: primary = main action, success, danger, None.
+BUTTONS = {
+    "find":      ("Find Counselor", "አማካሪ ፈልግ", "primary"),
+    "requests":  ("My Requests", "ጥያቄዎቼ", None),
+    "end":       ("End Chat", "ውይይት ጨርስ", "danger"),
+    "history":   ("History", "ታሪክ", None),
+    "topics":    ("My Topics", "ርዕሶቼ", None),
+    "report":    ("Report", "ሪፖርት", None),
+    "help":      ("Help", "እገዛ", None),
+    "urgent":    ("Urgent Help", "አስቸኳይ እገዛ", "danger"),
+    "back":      ("Back", "ተመለስ", None),
+    "done":      ("Done", "ጨርሻለሁ", "primary"),
+    "counselees": ("My Counselees", None, "primary"),
+    "settings":  ("Settings", None, None),
+    "stats":     ("Statistics", None, None),
+    "list":      ("List Counselors", None, None),
+    "add":       ("Add Counselor", None, "primary"),
+    "remove":    ("Remove Counselor", None, "danger"),
+    "reset":     ("Reset User Data", None, "danger"),
+    "broadcast": ("Broadcast", None, None),
+    "close":     ("Close Panel", None, None),
+}
+
+USER_MENU = [["find"], ["requests", "end"], ["history", "topics"], ["help", "report"], ["urgent"]]
+COUNSELOR_MENU = [["counselees"], ["settings", "history"], ["end", "report"], ["help"]]
+ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["close"]]
+
+MESSAGES = {
+    "welcome": ("Welcome to the anonymous counseling service.\nChoose your language.", None),
+    "ask_nickname": ("Choose a nickname (2 to 20 letters or numbers). Do not use your real name.",
+                     "ቅጽል ስም ይምረጡ (ከ2 እስከ 20 ፊደል ወይም ቁጥር)። እውነተኛ ስምዎን አይጠቀሙ።"),
+    "bad_nickname": ("That nickname can't be used. Try another.", "ይህን ቅጽል ስም መጠቀም አይቻልም። ሌላ ይሞክሩ።"),
+    "ask_sex": ("What is your sex?", "ጾታዎ ምንድን ነው?"),
+    "ask_topics": ("Select your topics, then tap Done.", "ርዕሶችን ይምረጡ፣ ከዚያ «ጨርሻለሁ» ይጫኑ።"),
+    "need_topic": ("Select at least one topic.", "ቢያንስ አንድ ርዕስ ይምረጡ።"),
+    "ready": ("You're set. Tap Find Counselor.\nThe counselor sees only your nickname. The system stores "
+              "your Telegram ID and messages.",
+              "ተዘጋጅተዋል። «አማካሪ ፈልግ» ይጫኑ።\nአማካሪው የሚያየው ቅጽል ስምዎን ብቻ ነው። ሲስተሙ የቴሌግራም መለያዎን እና መልዕክቶችዎን ያስቀምጣል።"),
+    "menu": ("Choose an option.", "አማራጭ ይምረጡ።"),
+    "pick": ("Choose a counselor.", "አማካሪ ይምረጡ።"),
+    "none": ("No counselor is free for your topics right now. We can tell you when one is.",
+             "አሁን ለርዕሶችዎ ነፃ አማካሪ የለም። ሲኖር ልናሳውቅዎ እንችላለን።"),
+    "notify_me": ("Notify Me", "አሳውቀኝ"),
+    "will_notify": ("We'll message you when a counselor is free.", "አማካሪ ነፃ ሲሆን እናሳውቅዎታለን።"),
+    "spot_open": ("A counselor is free now. Tap Find Counselor.", "አሁን ነፃ አማካሪ አለ። «አማካሪ ፈልግ» ይጫኑ።"),
+    "spot": ("spot", "ቦታ"),
+    "spots": ("spots", "ቦታዎች"),
+    "sent": ("Request sent to {name}. You can ask others while you wait.",
+             "ጥያቄዎ ለ{name} ተልኳል። እየጠበቁ ሌሎችንም መጠየቅ ይችላሉ።"),
+    "duplicate": ("You already asked this counselor.", "ይህን አማካሪ አስቀድመው ጠይቀዋል።"),
+    "limit": ("You already have {max} requests waiting. Cancel one in My Requests.",
+              "{max} ጥያቄዎች እየጠበቁ ነው። አንዱን «ጥያቄዎቼ» ውስጥ ይሰርዙ።"),
+    "unavailable_counselor": ("That counselor is no longer free. Choose another.", "አማካሪው አሁን ነፃ አይደለም። ሌላ ይምረጡ።"),
+    "accepted": ("{name} accepted. You can start chatting.", "{name} ተቀብለዋል። ውይይት መጀመር ይችላሉ።"),
+    "rejected": ("{name} can't take your request. Please choose another.",
+                 "{name} ጥያቄዎን መቀበል አልቻሉም። እባክዎ ሌላ ይምረጡ።"),
+    "request_full": ("{name} is now full. Please choose another.", "{name} አሁን ሞልተዋል። እባክዎ ሌላ ይምረጡ።"),
+    "expired": ("No reply from {name}. Please choose another.", "ከ{name} ምላሽ የለም። እባክዎ ሌላ ይምረጡ።"),
+    "no_requests": ("You have no requests waiting.", "እየጠበቀ ያለ ጥያቄ የለም።"),
+    "cancel": ("Cancel request to {name}", "ለ{name} የላኩትን ሰርዝ"),
+    "cancelled": ("Request cancelled.", "ጥያቄው ተሰርዟል።"),
+    "gone": ("This request is no longer available.", "ይህ ጥያቄ ከአሁን በኋላ የለም።"),
+    "in_chat": ("You're chatting with {name}. End this chat and find another?",
+                "ከ{name} ጋር እየተወያዩ ነው። ይህን ጨርሰው ሌላ ይፈልጉ?"),
+    "confirm_end": ("End your chat with {name}?", "ከ{name} ጋር ያለውን ውይይት ይጨርሱ?"),
+    "yes_end": ("End Chat", "ውይይት ጨርስ"),
+    "keep": ("Keep Chatting", "ውይይቱን ቀጥል"),
+    "ended": ("Chat with {name} ended.", "ከ{name} ጋር ያለው ውይይት አብቅቷል።"),
+    "not_connected": ("You're not in a chat. Tap Find Counselor.", "በውይይት ውስጥ አይደሉም። «አማካሪ ፈልግ» ይጫኑ።"),
+    "no_history": ("No messages yet.", "እስካሁን መልዕክት የለም።"),
+    "blocked_type": ("Contacts and locations are not sent, to protect your identity.",
+                     "ማንነትዎን ለመጠበቅ አድራሻና ስልክ ቁጥር አይላክም።"),
+    "failed": ("Your message could not be delivered.", "መልዕክትዎ አልደረሰም።"),
+    "confirm_report": ("Send a report about this chat to the admins?", "ስለዚህ ውይይት ለአስተዳዳሪዎች ሪፖርት ይላክ?"),
+    "yes_report": ("Send Report", "ሪፖርት ላክ"),
+    "reported": ("Your report was sent.", "ሪፖርትዎ ተልኳል።"),
+    "urgent": ("If you are in immediate danger, contact emergency services or go to the nearest hospital now, "
+               "and tell someone near you whom you trust. Our admins have been alerted.",
+               "አስቸኳይ አደጋ ውስጥ ከሆኑ አሁኑኑ የአደጋ ጊዜ አገልግሎት ያግኙ ወይም በአቅራቢያ ወዳለ ሆስፒታል ይሂዱ፤ ለሚያምኑት ሰውም ይንገሩ። "
+               "አስተዳዳሪዎቻችን እንዲያውቁ ተደርጓል።"),
+    "help": ("Find Counselor: choose who to ask.\nMy Requests: view or cancel waiting requests.\n"
+             "End Chat: finish the current chat.\nMy Topics: change your topics.\n"
+             "Once accepted, what you send here goes to your counselor.",
+             "አማካሪ ፈልግ፦ የሚጠይቁትን ይምረጡ።\nጥያቄዎቼ፦ እየጠበቁ ያሉትን ይመልከቱ ወይም ይሰርዙ።\nውይይት ጨርስ፦ ውይይቱን ያብቁ።\n"
+             "ርዕሶቼ፦ ርዕሶችዎን ይቀይሩ።\nከተቀበሉ በኋላ እዚህ የሚልኩት ለአማካሪዎ ይደርሳል።"),
+    "error": ("Something went wrong. Please try again.", "ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"),
+}
+
+LANGUAGES = ["English", "Amharic"]
+SEXES = {"male": ("Male", "ወንድ"), "female": ("Female", "ሴት")}
+
+
+def idx(lang):
+    return 1 if lang == "Amharic" else 0
+
+
+def t(key, lang="English", **kw):
+    pair = MESSAGES[key]
+    return (pair[idx(lang)] or pair[0]).format(**kw)
+
+
+def label(action, lang="English"):
+    b = BUTTONS[action]
+    return b[idx(lang)] or b[0]
+
+
+def action_of(text):
+    """Which button a typed text is, in either language."""
+    return next((a for a, b in BUTTONS.items() if text in b[:2]), None)
+
+
+def sex_of(text):
+    return next((k for k, v in SEXES.items() if text in v), None)
