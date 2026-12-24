@@ -1,0 +1,88 @@
+"""Lookups and notifications shared by the handlers."""
+from telegram.error import TelegramError
+
+from . import config, ui
+from .texts import t
+
+
+def db(context):
+    return context.application.bot_data["db"]
+
+
+async def counselor(context, uid):
+    if uid == config.super_admin_id():
+        return None
+    return await db(context).one("counselors", user_id=uid)
+
+
+async def active_session(context, user_id):
+    return await db(context).one("sessions", user_id=user_id, status="active")
+
+
+async def nickname(context, table, uid):
+    row = await db(context).one(table, user_id=uid)
+    return (row or {}).get("nickname") or ("Counselor" if table == "counselors" else "User")
+
+
+async def lang_of(context, uid):
+    return (await db(context).one("users", user_id=uid) or {}).get("language") or "English"
+
+
+async def topic_ids(context, table, uid):
+    return {r["topic_id"] for r in await db(context).select(table, {"user_id": uid})}
+
+
+async def topics(context):
+    return await db(context).select("topics", order="id")
+
+
+async def alert_admins(context, text):
+    for admin in config.admin_ids():
+        await ui.send(context.bot, admin, text)
+
+
+async def retire_card(context, session, note):
+    """Remove the Accept/Reject buttons and tell the counselor, since edits don't notify."""
+    if session.get("request_msg_id"):
+        try:
+            await context.bot.edit_message_text(note, chat_id=int(session["counselor_id"]),
+                                                message_id=session["request_msg_id"])
+        except TelegramError as e:
+            ui.log.warning("Could not edit request card: %s", e)
+    await ui.send(context.bot, session["counselor_id"], note)
+
+
+async def notify_waitlist(context):
+    store = db(context)
+    for row in await store.select("waitlist", order="created_at"):
+        uid = row["user_id"]
+        if await store.rpc("list_counselors", p_user=uid):
+            await ui.send(context.bot, uid, t("spot_open", await lang_of(context, uid)))
+            await store.delete("waitlist", user_id=uid)
+
+
+async def finish_chat(context, session_id, actor):
+    """End a chat and tell both sides. Returns the session, or None if it was already over."""
+    res = await db(context).rpc("end_session", p_session=session_id, p_actor=actor)
+    if res["result"] != "ok":
+        return None
+    s = res["session"]
+    lang = await lang_of(context, s["user_id"])
+    user_name = await nickname(context, "users", s["user_id"])
+    await ui.send(context.bot, s["user_id"],
+                  t("ended", lang, name=await nickname(context, "counselors", s["counselor_id"])))
+    thread = s.get("thread_id")
+    await ui.send(context.bot, s["counselor_id"], t("ended", name=user_name), message_thread_id=thread)
+    if thread:
+        try:
+            await context.bot.edit_forum_topic(int(s["counselor_id"]), thread, name=f"{user_name} (ended)")
+        except TelegramError as e:
+            ui.log.warning("Could not rename thread: %s", e)
+    await notify_waitlist(context)
+    return s
+
+
+async def history_text(context, **where):
+    rows = await db(context).select("messages", where, order="ts", desc=True, limit=config.HISTORY_LIMIT)
+    lines = [f"[{str(r['ts'])[:16].replace('T', ' ')}] {r['role']}: {r['text']}" for r in reversed(rows)]
+    return "\n".join(lines)[-4000:]
