@@ -4,7 +4,8 @@ do $$
 declare t text;
 begin
   foreach t in array array['users','counselors','counselor_invites','messages','topics',
-                           'user_topics','counselor_topics','sessions','waitlist','reports'] loop
+                           'user_topics','counselor_topics','sessions','waitlist','reports']
+                           || case when to_regclass('message_links') is null then '{}'::text[] else array['message_links'] end loop
     execute format('alter table %I enable row level security', t);
   end loop;
 end $$;

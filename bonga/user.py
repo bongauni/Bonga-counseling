@@ -1,6 +1,8 @@
 """Counselee side: onboarding, finding a counselor, requests."""
 import re
 
+from telegram.error import TelegramError
+
 from . import common, config, ui
 from .common import db
 from .texts import LANGUAGES, SEXES, USER_MENU, action_of, idx, label, sex_of, t
@@ -89,6 +91,13 @@ async def request_counselor(update, context, user, name):
         await db(context).rpc("close_request", p_session=sid, p_actor=uid, p_status="cancelled")
         return await reply(t("unavailable_counselor", lang), reply_markup=ui.menu(USER_MENU, lang))
     await db(context).update("sessions", {"request_msg_id": card.message_id}, id=sid)
+    # Another counselor may have accepted while the card was being sent: take its buttons away
+    if (await db(context).one("sessions", id=sid))["status"] != "pending":
+        try:
+            await context.bot.edit_message_text("This request is no longer available.",
+                                                chat_id=int(target["id"]), message_id=card.message_id)
+        except TelegramError as e:
+            ui.log.warning("Could not edit request card: %s", e)
     await reply(t("sent", lang, name=name), reply_markup=ui.menu(USER_MENU, lang))
 
 

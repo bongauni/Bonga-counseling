@@ -10,7 +10,11 @@ from types import SimpleNamespace as NS
 import psycopg
 from psycopg.rows import dict_row
 
-from bonga import jobs, router
+from bonga import jobs, relay, router
+from bonga.db import CachedDB
+from telegram import MessageEntity
+
+relay.ALBUM_WAIT = 0.05
 
 DSN = os.environ["TEST_DSN"]
 ROOT = pathlib.Path(__file__).parent.parent
@@ -59,6 +63,8 @@ class PgDB:
     async def delete(self, table, **eq):
         self.q(f"delete from {table}{self.where(eq)}", list(eq.values()))
 
+    touch = update
+
     async def rpc(self, name, **params):
         args = ",".join(f"{k} => %s" for k in params)
         return self.q(f"select {name}({args}) as r", list(params.values()))[0]["r"]
@@ -66,19 +72,41 @@ class PgDB:
 
 class Bot:
     def __init__(self):
-        self.log, self.n, self.threads = [], 100, 0
+        self.log, self.calls, self.n, self.threads = [], [], 100, 0
         self.bot = NS(has_topics_enabled=False)
 
-    async def send_message(self, chat_id, text, reply_markup=None, message_thread_id=None):
+    def _new(self, name, **kw):
         self.n += 1
-        self.log.append((str(chat_id), text, reply_markup, message_thread_id))
+        self.calls.append((name, kw, self.n))
         return NS(message_id=self.n)
 
-    async def copy_message(self, chat_id, from_chat, message_id, message_thread_id=None):
-        self.log.append((str(chat_id), f"copy from {from_chat}", None, message_thread_id))
+    async def send_message(self, chat_id, text, reply_markup=None, message_thread_id=None, **kw):
+        self.log.append((str(chat_id), text, reply_markup, message_thread_id))
+        return self._new("send_message", chat_id=chat_id, text=text, **kw)
 
-    async def edit_message_text(self, text, chat_id=None, message_id=None):
+    async def copy_message(self, chat_id, from_chat_id, message_id, message_thread_id=None, **kw):
+        self.log.append((str(chat_id), f"copy from {from_chat_id}", None, message_thread_id))
+        return self._new("copy_message", chat_id=chat_id, **kw)
+
+    async def send_media_group(self, chat_id, media, **kw):
+        self.log.append((str(chat_id), f"album of {len(media)}", None, None))
+        return [self._new("album", chat_id=chat_id, caption=m.caption) for m in media]
+
+    async def edit_message_text(self, text, chat_id=None, message_id=None, **kw):
         self.log.append((str(chat_id), text, None, None))
+        self.calls.append(("edit_text", dict(chat_id=chat_id, message_id=message_id, text=text), 0))
+
+    async def edit_message_caption(self, **kw):
+        self.calls.append(("edit_caption", kw, 0))
+
+    async def edit_message_media(self, **kw):
+        self.calls.append(("edit_media", kw, 0))
+
+    async def delete_message(self, chat_id, message_id):
+        self.calls.append(("delete", dict(chat_id=chat_id, message_id=message_id), 0))
+
+    async def set_message_reaction(self, chat_id, message_id, reaction=None):
+        self.calls.append(("react", dict(chat_id=chat_id, message_id=message_id), 0))
 
     async def create_forum_topic(self, chat_id, name):
         self.threads += 1
@@ -90,18 +118,44 @@ class Bot:
 
 class World:
     def __init__(self):
-        self.db, self.bot, self.data = PgDB(), Bot(), {}
+        self.db, self.bot, self.data, self.shared, self.tasks = CachedDB(PgDB()), Bot(), {}, {}, []
+        self.mid = 1000
 
     def ctx(self, uid):
-        return NS(bot=self.bot, application=NS(bot_data={"db": self.db}), user_data=self.data.setdefault(uid, {}))
+        app = NS(bot_data=self.shared, create_task=lambda c: self.tasks.append(asyncio.ensure_future(c)))
+        self.shared["db"] = self.db
+        return NS(bot=self.bot, application=app, user_data=self.data.setdefault(uid, {}))
 
-    async def say(self, uid, text, thread=None, username=None, **media):
+    def message(self, uid, text=None, thread=None, message_id=None, **extra):
         async def reply_text(t, reply_markup=None):
             await self.bot.send_message(uid, t, reply_markup)
-        msg = NS(text=text, caption=None, chat_id=uid, message_id=1, message_thread_id=thread,
-                 reply_text=reply_text, **media)
+        self.mid += 1
+        fields = dict.fromkeys(relay.CAPTIONED + relay.BARE + ("caption", "caption_entities", "entities", "quote",
+                               "reply_to_message", "media_group_id", "link_preview_options"))
+        fields.update(extra)
+        return NS(text=text, chat_id=uid, message_id=message_id or self.mid, message_thread_id=thread,
+                  reply_text=reply_text, **fields)
+
+    async def say(self, uid, text=None, username=None, reply=None, **kw):
+        if reply:
+            kw["reply_to_message"] = NS(message_id=reply)
+        msg = self.message(uid, text, **kw)
         up = NS(message=msg, effective_message=msg, effective_user=NS(id=uid, username=username))
         await (router.start if text == "/start" else router.message)(up, self.ctx(uid))
+        return msg.message_id
+
+    async def edit(self, uid, message_id, text=None, **kw):
+        msg = self.message(uid, text, message_id=message_id, **kw)
+        await relay.edited(NS(edited_message=msg, effective_user=NS(id=uid)), self.ctx(uid))
+
+    async def delete(self, uid, target):
+        msg = self.message(uid, "/del", reply_to_message=NS(message_id=target) if target else None)
+        await relay.delete(NS(effective_message=msg, effective_user=NS(id=uid)), self.ctx(uid))
+
+    def copy_of(self, uid, message_id, is_user):
+        who, col, other = ("user_id", "user_msg", "counselor_msg") if is_user else ("counselor_id", "counselor_msg", "user_msg")
+        return self.db.inner.q(f"select {other} as m from message_links where {who}=%s and {col}=%s and not header",
+                               (str(uid), message_id))[0]["m"]
 
     async def tap(self, uid, data):
         async def reply_text(t, reply_markup=None):
@@ -122,7 +176,7 @@ class World:
         return any(c == str(uid) and part in t for c, t, *_ in self.bot.log[since:])
 
     def session(self, user, counselor):
-        rows = self.db.q("select * from sessions where user_id=%s and counselor_id=%s order by id desc",
+        rows = self.db.inner.q("select * from sessions where user_id=%s and counselor_id=%s order by id desc",
                          (str(user), str(counselor)))
         return rows[0] if rows else None
 
@@ -163,8 +217,9 @@ async def main():
     db = connect()
     db.execute(LEGACY)
     schema = (ROOT / "sql/001_schema.sql").read_text()
-    db.execute(schema)
-    db.execute(schema)  # safe to run twice
+    updates = (ROOT / "sql/003_updates.sql").read_text()
+    for script in (schema, schema, updates, updates):  # each is safe to run twice
+        db.execute(script)
     old = db.execute("select * from sessions").fetchall()
     assert len(old) == 1 and old[0]["status"] == "active", old
     assert db.execute("select session_id from messages").fetchone()["session_id"] == old[0]["id"]
@@ -212,6 +267,7 @@ async def main():
         assert sorted(results) == ["accepted", "unavailable"], results
     db.execute("delete from sessions where user_id='22'; update counselors set active_session_id=null "
                "where user_id in ('12','13')")
+    w.db.clear()
     print("ok  20 simultaneous accepts: exactly one winner every time")
 
     # Counselor with two chats: no silent change of recipient
@@ -224,7 +280,7 @@ async def main():
     assert w.got(U, f"copy from {B}", before) and not w.got(V, "copy", before)
     before = len(w.bot.log)
     await w.say(V, "hi from musa")
-    assert w.got(B, "Musa: hi from musa", before)
+    assert any(c == str(B) and t.startswith("Musa #") and t.endswith("hi from musa") for c, t, *_ in w.bot.log[before:])
     await w.tap(B, f"switch:{w.session(V, B)['id']}")
     before = len(w.bot.log)
     await w.say(B, "hello musa")
@@ -234,6 +290,91 @@ async def main():
     await w.say(B, "are you there")
     assert w.got(B, "Not sent", before) and not w.got(U, "copy", before)
     print("ok  switching, and nothing is sent after the selected chat ends")
+
+    # Telegram-style reply, edit, delete, files, albums, reactions. Dawit chats with Hana(U) and Musa(V)
+    for uid in (V,):
+        await w.say(uid, "Dawit · 1 spot")
+        await w.tap(B, f"acc:{w.session(uid, B)['id']}")
+    hana = await w.say(U, "I feel low")
+    at_b = w.copy_of(U, hana, True)
+    await w.say(V, "hello", entities=[MessageEntity("italic", 0, 5)])
+    sent = [c for c in w.bot.calls if c[0] == "send_message" and c[1]["text"].endswith("hello")][-1][1]
+    name = sent["text"].split("\n")[0]
+    assert [(e.type, e.offset) for e in sent["entities"]] == [("bold", 0), ("italic", len(name) + 1)]
+    before = len(w.bot.log)
+    answer = await w.say(B, "I hear you", reply=at_b)  # reply picks Hana, whatever chat was selected
+    assert w.got(U, "copy", before) and not w.got(V, "copy", before)
+    assert w.bot.calls[-1][1]["reply_parameters"].message_id == hana
+    before = len(w.bot.log)
+    await w.say(B, "and you", reply=999999)
+    assert w.got(B, "can't tell", before) and not w.got(U, "copy", before) and not w.got(V, "copy", before)
+    print("ok  reply goes to the right user; unclear replies are not sent")
+
+    await w.edit(U, hana, "I feel very low")
+    assert w.bot.calls[-1][0] == "edit_text" and w.bot.calls[-1][1]["message_id"] == at_b
+    assert w.bot.calls[-1][1]["text"].startswith("Hana #") and w.bot.calls[-1][1]["text"].endswith("very low")
+    at_u = w.copy_of(B, answer, False)
+    await w.edit(B, answer, "I hear you, Hana")
+    assert w.bot.calls[-1][1] == {"chat_id": U, "message_id": at_u, "text": "I hear you, Hana"}
+    await w.delete(B, at_b)  # not the counselor's own message
+    assert w.got(B, "reply /del to your own")
+    calls = len(w.bot.calls)
+    await w.delete(U, hana)
+    assert ("delete", {"chat_id": B, "message_id": at_b}, 0) in w.bot.calls[calls:]
+    assert not db.execute("select 1 from messages where user_msg=%s and user_id='21'", (hana,)).fetchone()
+    print("ok  edit and delete are mirrored")
+
+    voice = await w.say(U, voice=NS(file_id="VOICE1"))
+    assert [c for c in w.bot.calls if c[0] == "copy_message"][-1][1]["caption"].startswith("Hana #")
+    assert db.execute("select file_id, kind from messages where user_msg=%s and user_id='21'", (voice,)).fetchone() \
+        == {"file_id": "VOICE1", "kind": "voice"}
+    calls = len(w.bot.calls)
+    sticker = await w.say(U, sticker=NS(file_id="S1"))
+    assert [c[0] for c in w.bot.calls[calls:]] == ["send_message", "copy_message"]
+    await w.delete(U, sticker)  # removes the name line too
+    assert [c[0] for c in w.bot.calls[calls:]].count("delete") == 4
+    for i in range(3):
+        await w.say(U, photo=[NS(file_id=f"P{i}")], media_group_id="g1", caption="look" if i == 0 else None)
+    await w.say(U, "after the album")
+    order = [t for c, t, *_ in w.bot.log if c == str(B)][-2:]
+    assert order[0] == "album of 3" and order[1].endswith("after the album"), order
+    await w.say(U, photo=[NS(file_id="P9")], media_group_id="g2")
+    await asyncio.gather(*w.tasks)
+    assert "copy from 21" in [t for c, t, *_ in w.bot.log if c == str(B)][-1]
+    await relay.reaction(NS(message_reaction=NS(user=NS(id=U), message_id=voice, new_reaction=())), w.ctx(U))
+    assert w.bot.calls[-1][0] == "react"
+    print("ok  voice, sticker, album order, reaction; only file ids stored")
+
+    # Accept against cancel, and two users racing for one spot
+    def race(*queries):
+        gate, out = threading.Barrier(len(queries)), []
+
+        def run(sql, args):
+            with connect() as conn:
+                gate.wait()
+                out.append(conn.execute(sql, args).fetchone()["r"]["result"])
+        ts = [threading.Thread(target=run, args=q) for q in queries]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        return sorted(out)
+
+    def pending(user, cid):
+        return db.execute("insert into sessions (user_id,counselor_id,status,expires_at) values "
+                          "(%s,%s,'pending',now()+interval '1 hour') returning id", (user, cid)).fetchone()["id"]
+    for _ in range(20):
+        sid = pending("31", "13")
+        out = race(("select accept_request(%s,'13') r", (sid,)), ("select close_request(%s,'31','cancelled') r", (sid,)))
+        assert out in (["accepted", "unavailable"], ["ok", "unavailable"]), out
+        db.execute("delete from sessions where counselor_id='13'")
+        a_, b_ = pending("31", "13"), pending("32", "13")
+        out = race(("select accept_request(%s,'13') r", (a_,)), ("select accept_request(%s,'13') r", (b_,)))
+        assert out in (["accepted", "full"], ["accepted", "unavailable"]), out
+        db.execute("delete from sessions where counselor_id='13'")
+    db.execute("update counselors set active_session_id=null where user_id='13'")
+    for uid in (V,):
+        await w.tap(B, f"end:{w.session(uid, B)['id']}")
+    w.db.clear()
+    print("ok  accept vs cancel, and two users for one spot")
 
     w.bot.bot.has_topics_enabled = True
     await w.say(V, "Selam · 1 spot")
@@ -254,6 +395,7 @@ async def main():
     await w.tap(V, f"end:{w.session(V, A)['id']}")
     await w.say(V, "Selam · 1 spot")
     db.execute("update sessions set expires_at=now()-interval '1 minute' where status='pending'")
+    w.db.clear()
     before = len(w.bot.log)
     await jobs.sweep(w.ctx(0))
     assert w.got(V, "No reply from Selam", before)

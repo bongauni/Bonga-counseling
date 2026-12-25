@@ -7,6 +7,8 @@ from .texts import COUNSELOR_MENU, SEXES, sex_of, t
 from .user import valid_nickname
 
 HELP = ("Accept or Reject new requests.\nMy Counselees: your open chats.\n"
+        "Reply to a user's message to answer that user. Edit messages as usual.\n"
+        "To delete for both sides, reply /del to your own message.\n"
         "Settings: topics, spots, availability, nickname.\nEnd Chat ends only the chat you have open.")
 
 
@@ -88,10 +90,10 @@ async def settings(update, context, c):
                     [("Set Available", "avail:available", "success") if away else ("Set Away", "avail:away")]))
 
 
-async def current_session(update, context, c):
+async def current_session(msg, context, c):
     """The chat this message belongs to: the thread it is in, else the selected chat."""
     if threads_on(context):
-        thread = update.effective_message.message_thread_id
+        thread = msg.message_thread_id
         return await db(context).one("sessions", counselor_id=c["user_id"], thread_id=thread) if thread else None
     sid = c.get("active_session_id")
     return await db(context).one("sessions", id=sid, status="active") if sid else None
@@ -104,19 +106,19 @@ async def counselees(update, context, c):
     if not rows:
         return await reply(update, head)
     if threads_on(context):
-        names = "\n".join([await common.nickname(context, "users", r["user_id"]) for r in rows])
+        names = "\n".join([await common.chat_name(context, r) for r in rows])
         return await reply(update, f"{head}\nOpen a user's thread to chat:\n{names}")
     buttons = []
     for r in rows:
-        name = await common.nickname(context, "users", r["user_id"])
+        name = await common.chat_name(context, r)
         on = r["id"] == c.get("active_session_id")
         buttons.append([(f"✓ {name}" if on else name, f"switch:{r['id']}", "success" if on else None)])
-    await reply(update, head + "\nChoose who to chat with.", reply_markup=ui.inline(*buttons))
+    await reply(update, head + "\nChoose who to chat with, or just reply to their message.", reply_markup=ui.inline(*buttons))
 
 
 async def handle(update, context, c, action):
-    session = await current_session(update, context, c)
-    name = await common.nickname(context, "users", session["user_id"]) if session else None
+    session = await current_session(update.effective_message, context, c)
+    name = await common.chat_name(context, session) if session else None
     no_chat = "Open a user's thread first." if threads_on(context) else "Choose a chat in My Counselees first."
     if action == "counselees":
         await counselees(update, context, c)
@@ -146,10 +148,13 @@ async def accept(update, context, c, sid):
     if res["result"] == "full":
         return await query.message.reply_text("Your spots are full. End a chat or raise your spots, then accept.")
     if res["result"] != "accepted":
+        mine = await db(context).one("sessions", id=sid)
+        if mine and mine["status"] == "active" and mine["counselor_id"] == c["user_id"]:
+            return  # a second tap on the same Accept button
         return await query.edit_message_text(t("gone"))
 
     uid = res["user_id"]
-    user_name = await common.nickname(context, "users", uid)
+    user_name = common.tag(await common.nickname(context, "users", uid), sid)
     await query.edit_message_text(f"You accepted {user_name}.")
     thread = None
     if threads_on(context):

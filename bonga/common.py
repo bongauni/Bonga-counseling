@@ -1,4 +1,6 @@
 """Lookups and notifications shared by the handlers."""
+import asyncio
+
 from telegram.error import TelegramError
 
 from . import config, ui
@@ -21,6 +23,15 @@ async def active_session(context, user_id):
 async def nickname(context, table, uid):
     row = await db(context).one(table, user_id=uid)
     return (row or {}).get("nickname") or ("Counselor" if table == "counselors" else "User")
+
+
+def tag(name, session_id):
+    """Short label that tells apart two users with the same nickname."""
+    return f"{name} #{session_id}"
+
+
+async def chat_name(context, session):
+    return tag(await nickname(context, "users", session["user_id"]), session["id"])
 
 
 async def lang_of(context, uid):
@@ -53,6 +64,12 @@ async def retire_card(context, session, note):
 
 async def notify_waitlist(context):
     store = db(context)
+    lock = context.application.bot_data.setdefault("waitlist_lock", asyncio.Lock())
+    async with lock:  # two chats ending together must not notify twice
+        await _notify_waiting(context, store)
+
+
+async def _notify_waiting(context, store):
     for row in await store.select("waitlist", order="created_at"):
         uid = row["user_id"]
         if await store.rpc("list_counselors", p_user=uid):
@@ -67,7 +84,7 @@ async def finish_chat(context, session_id, actor):
         return None
     s = res["session"]
     lang = await lang_of(context, s["user_id"])
-    user_name = await nickname(context, "users", s["user_id"])
+    user_name = await chat_name(context, s)
     await ui.send(context.bot, s["user_id"],
                   t("ended", lang, name=await nickname(context, "counselors", s["counselor_id"])))
     thread = s.get("thread_id")

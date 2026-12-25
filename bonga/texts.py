@@ -83,9 +83,15 @@ MESSAGES = {
                "አስተዳዳሪዎቻችን እንዲያውቁ ተደርጓል።"),
     "help": ("Find Counselor: choose who to ask.\nMy Requests: view or cancel waiting requests.\n"
              "End Chat: finish the current chat.\nMy Topics: change your topics.\n"
-             "Once accepted, what you send here goes to your counselor.",
+             "Once accepted, what you send here goes to your counselor. Reply and edit as usual.\n"
+             "To delete for both of you, reply /del to your own message.",
              "አማካሪ ፈልግ፦ የሚጠይቁትን ይምረጡ።\nጥያቄዎቼ፦ እየጠበቁ ያሉትን ይመልከቱ ወይም ይሰርዙ።\nውይይት ጨርስ፦ ውይይቱን ያብቁ።\n"
-             "ርዕሶቼ፦ ርዕሶችዎን ይቀይሩ።\nከተቀበሉ በኋላ እዚህ የሚልኩት ለአማካሪዎ ይደርሳል።"),
+             "ርዕሶቼ፦ ርዕሶችዎን ይቀይሩ።\nከተቀበሉ በኋላ እዚህ የሚልኩት ለአማካሪዎ ይደርሳል።\nለሁለታችሁም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።"),
+    "edit_failed": ("The other side still sees the old message.", "ሌላኛው ወገን አሁንም የድሮውን መልዕክት ያያል።"),
+    "del_how": ("To delete for both of you, reply /del to your own message.",
+                "ለሁለታችሁም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።"),
+    "del_failed": ("It could not be deleted. Telegram only allows this for 48 hours.",
+                   "ማጥፋት አልተቻለም። ቴሌግራም ይህን የሚፈቅደው ለ48 ሰዓት ብቻ ነው።"),
     "error": ("Something went wrong. Please try again.", "ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"),
 }
 

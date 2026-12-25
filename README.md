@@ -3,7 +3,7 @@
 ## Deploy (in this order)
 1. Test on a separate bot token and Supabase project first.
 2. Pick a quiet time and stop the running bot. Turn off auto-deploy on your host.
-3. Back up the database, then run `sql/001_schema.sql` in the Supabase SQL editor.
+3. Back up the database, then run `sql/001_schema.sql` and `sql/003_updates.sql` in the Supabase SQL editor.
 4. Set `SUPABASE_KEY` to the service_role (secret) key. Keep it only in your host's environment.
 5. Deploy this code. Start command is unchanged: `python counseling_bot.py`.
 6. Run `sql/002_security.sql`.
@@ -20,6 +20,14 @@ Run only one copy of the bot.
 Turn on Threaded Mode for the bot in @BotFather, then restart. It applies to the whole bot,
 so check both the user and counselor screens on real phones. Without it, counselors switch in
 My Counselees. Choose a mode before launch: switching with chats open strands those chats' threads.
+
+## Chatting
+Reply, edit, albums, files, voice, stickers and GIFs work as in any Telegram chat. A counselor replies to a
+user's message to answer that user. Telegram does not tell bots about deletions, so reply `/del` to your own
+message to delete it for both sides (within 48 hours). Files stay on Telegram; only their file IDs are stored.
+
+## Updating an existing install
+Run `sql/003_updates.sql` before deploying. Run only one copy of the bot: its cache depends on it.
 
 ## To do
 - A native speaker should review the Amharic text in `bonga/texts.py`.

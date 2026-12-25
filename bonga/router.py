@@ -194,7 +194,7 @@ async def callback(update, context):
             if not s:
                 return await query.message.reply_text("That chat has ended.")
             await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=uid)
-            name = await common.nickname(context, "users", s["user_id"])
+            name = await common.chat_name(context, s)
             await query.message.reply_text(f"Now chatting with {name}.")
         elif verb == "set" and not counselor.needs_setup(c):
             await counselor.go(update, context, c,
