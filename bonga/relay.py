@@ -141,7 +141,7 @@ async def destination(context, s, is_user):
         return None, None
     if s.get("thread_id") and counselor.threads_on(context):
         return None, s["thread_id"]
-    return common.tag(await common.nickname(context, "users", s["user_id"]), s["id"]), None
+    return await common.chat_name(context, s), None
 
 
 # ── Albums arrive as separate messages; collect them, then send one album.
@@ -257,8 +257,7 @@ async def from_counselor(update, context, c):
     if not counselor.threads_on(context) and c.get("active_session_id") != s["id"]:
         # Replying to another user's message moves the chat there, and says so
         await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=c["user_id"])
-        name = await common.nickname(context, "users", s["user_id"])
-        await ui.send(context.bot, c["user_id"], f"Now chatting with {common.tag(name, s['id'])}.")
+        await ui.send(context.bot, c["user_id"], f"Now chatting with {await common.chat_name(context, s)}.")
     await relay(context, s, msg, False, "English")
 
 
@@ -286,7 +285,7 @@ async def edited(update, context):
     target = {"chat_id": int(s["counselor_id"] if is_user else s["user_id"]), "message_id": other_msg}
     tag = None
     if row["tagged"]:
-        tag = common.tag(await common.nickname(context, "users", s["user_id"]), s["id"])
+        tag = await common.chat_name(context, s)
     try:
         if kind == "text":
             text, entities = tagged(tag, msg.text, msg.entities) if tag else (msg.text, msg.entities)

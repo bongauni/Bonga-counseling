@@ -218,7 +218,8 @@ async def main():
     db.execute(LEGACY)
     schema = (ROOT / "sql/001_schema.sql").read_text()
     updates = (ROOT / "sql/003_updates.sql").read_text()
-    for script in (schema, schema, updates, updates):  # each is safe to run twice
+    nicks = (ROOT / "sql/004_unique_nicknames.sql").read_text()
+    for script in (schema, schema, updates, updates, nicks, nicks):  # each is safe to run twice
         db.execute(script)
     old = db.execute("select * from sessions").fetchall()
     assert len(old) == 1 and old[0]["status"] == "active", old
@@ -235,6 +236,33 @@ async def main():
     offered = [b.text for row in w.bot.log[-1][2].keyboard for b in row]
     assert "Selam · 1 spot" in offered and "Dawit · 2 spots" in offered, offered
     print("ok  onboarding and filtered counselor list")
+
+    # Nobody can take a name already in use, by a user or a counselor, whatever the capitals or spacing
+    await w.say(41, "/start")
+    await w.say(41, "English")
+    for taken in ("hana", "  HANA ", "Selam"):
+        before = len(w.bot.log)
+        await w.say(41, taken)
+        assert w.got(41, "is taken", before), taken
+    await w.say(41, "Sara")
+    assert db.execute("select nickname from users where user_id='41'").fetchone()["nickname"] == "Sara"
+    gate, out = threading.Barrier(2), []
+
+    def claim(uid):
+        with connect() as conn:
+            gate.wait()
+            try:
+                conn.execute("insert into users (user_id, nickname) values (%s, 'Twin')", (uid,))
+                out.append("saved")
+            except psycopg.errors.RaiseException:
+                out.append("taken")
+    ts = [threading.Thread(target=claim, args=(u,)) for u in ("51", "52")]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert sorted(out) == ["saved", "taken"], out
+    db.execute("delete from users where user_id in ('41','51','52')")
+    w.db.clear()
+    print("ok  nicknames are unique, even when two pick at once")
 
     for name in ("Selam", "Dawit", "Abel"):
         await w.say(U, f"{name} · 1 spot")
@@ -280,7 +308,7 @@ async def main():
     assert w.got(U, f"copy from {B}", before) and not w.got(V, "copy", before)
     before = len(w.bot.log)
     await w.say(V, "hi from musa")
-    assert any(c == str(B) and t.startswith("Musa #") and t.endswith("hi from musa") for c, t, *_ in w.bot.log[before:])
+    assert any(c == str(B) and t.startswith("Musa\n") and t.endswith("hi from musa") for c, t, *_ in w.bot.log[before:])
     await w.tap(B, f"switch:{w.session(V, B)['id']}")
     before = len(w.bot.log)
     await w.say(B, "hello musa")
@@ -312,7 +340,7 @@ async def main():
 
     await w.edit(U, hana, "I feel very low")
     assert w.bot.calls[-1][0] == "edit_text" and w.bot.calls[-1][1]["message_id"] == at_b
-    assert w.bot.calls[-1][1]["text"].startswith("Hana #") and w.bot.calls[-1][1]["text"].endswith("very low")
+    assert w.bot.calls[-1][1]["text"].startswith("Hana\n") and w.bot.calls[-1][1]["text"].endswith("very low")
     at_u = w.copy_of(B, answer, False)
     await w.edit(B, answer, "I hear you, Hana")
     assert w.bot.calls[-1][1] == {"chat_id": U, "message_id": at_u, "text": "I hear you, Hana"}
@@ -325,7 +353,7 @@ async def main():
     print("ok  edit and delete are mirrored")
 
     voice = await w.say(U, voice=NS(file_id="VOICE1"))
-    assert [c for c in w.bot.calls if c[0] == "copy_message"][-1][1]["caption"].startswith("Hana #")
+    assert [c for c in w.bot.calls if c[0] == "copy_message"][-1][1]["caption"] == "Hana"
     assert db.execute("select file_id, kind from messages where user_msg=%s and user_id='21'", (voice,)).fetchone() \
         == {"file_id": "VOICE1", "kind": "voice"}
     calls = len(w.bot.calls)

@@ -33,6 +33,7 @@ MESSAGES = {
     "ask_nickname": ("Choose a nickname (2 to 20 letters or numbers). Do not use your real name.",
                      "ቅጽል ስም ይምረጡ (ከ2 እስከ 20 ፊደል ወይም ቁጥር)። እውነተኛ ስምዎን አይጠቀሙ።"),
     "bad_nickname": ("That nickname can't be used. Try another.", "ይህን ቅጽል ስም መጠቀም አይቻልም። ሌላ ይሞክሩ።"),
+    "nickname_taken": ("That nickname is taken. Try another.", "ይህ ቅጽል ስም ተይዟል። ሌላ ይሞክሩ።"),
     "ask_sex": ("What is your sex?", "ጾታዎ ምንድን ነው?"),
     "ask_topics": ("Select your topics, then tap Done.", "ርዕሶችን ይምረጡ፣ ከዚያ «ጨርሻለሁ» ይጫኑ።"),
     "need_topic": ("Select at least one topic.", "ቢያንስ አንድ ርዕስ ይምረጡ።"),

@@ -60,11 +60,8 @@ async def onboarding(update, context, c):
     if state in ("nickname", "edit_nickname"):
         if not valid_nickname(text):
             return await reply(update, "That nickname can't be used. Try another.")
-        clash = [x for x in await db(context).select("counselors")
-                 if (x.get("nickname") or "").lower() == text.lower() and x["user_id"] != c["user_id"]]
-        if clash:
+        if not await common.claim_nickname(context, "counselors", c["user_id"], " ".join(text.split())):
             return await reply(update, "That nickname is taken. Try another.")
-        await db(context).update("counselors", {"nickname": text}, user_id=c["user_id"])
         if state == "edit_nickname":
             await go(update, context, c, None)
             return await reply(update, "Nickname saved.", reply_markup=ui.menu(COUNSELOR_MENU))
@@ -154,7 +151,7 @@ async def accept(update, context, c, sid):
         return await query.edit_message_text(t("gone"))
 
     uid = res["user_id"]
-    user_name = common.tag(await common.nickname(context, "users", uid), sid)
+    user_name = await common.nickname(context, "users", uid)
     await query.edit_message_text(f"You accepted {user_name}.")
     thread = None
     if threads_on(context):

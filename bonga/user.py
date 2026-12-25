@@ -40,7 +40,8 @@ async def onboarding(update, context, user):
             return await msg.reply_text(t("bad_nickname", lang))
         # Existing users already have a sex on file
         next_state = "topics" if user.get("sex") else "sex"
-        await db(context).update("users", {"nickname": text, "state": next_state}, user_id=uid)
+        if not await common.claim_nickname(context, "users", uid, " ".join(text.split()), state=next_state):
+            return await msg.reply_text(t("nickname_taken", lang))
         if next_state == "topics":
             return await ask_topics(update, context, uid, lang)
         await msg.reply_text(t("ask_sex", lang), reply_markup=ui.choices([v[idx(lang)] for v in SEXES.values()]))

@@ -25,13 +25,19 @@ async def nickname(context, table, uid):
     return (row or {}).get("nickname") or ("Counselor" if table == "counselors" else "User")
 
 
-def tag(name, session_id):
-    """Short label that tells apart two users with the same nickname."""
-    return f"{name} #{session_id}"
-
-
 async def chat_name(context, session):
-    return tag(await nickname(context, "users", session["user_id"]), session["id"])
+    return await nickname(context, "users", session["user_id"])
+
+
+async def claim_nickname(context, table, uid, name, **values):
+    """Save a nickname. False if someone else has it; the database decides, so two can't both win."""
+    try:
+        await db(context).update(table, {"nickname": name, **values}, user_id=uid)
+    except Exception as e:
+        if "nickname_taken" in str(e) or "counselor_nickname_unique" in str(e):
+            return False
+        raise
+    return True
 
 
 async def lang_of(context, uid):
