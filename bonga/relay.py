@@ -88,6 +88,16 @@ async def with_reply(send, params, **kw):
         return await send(reply_parameters=ReplyParameters(params.message_id, allow_sending_without_reply=True), **kw)
 
 
+async def delivery_options(context, s, is_user, thread):
+    """Thread, and silence if the person receiving has turned message sound off."""
+    table, uid = ("counselors", s["counselor_id"]) if is_user else ("users", s["user_id"])
+    receiver = await db(context).one(table, user_id=uid)
+    options = {"message_thread_id": thread} if thread else {}
+    if receiver and receiver.get("notify_sound") is False:
+        options["disable_notification"] = True
+    return options
+
+
 async def deliver(context, s, msg, kind, is_user, tag, thread):
     """Send one message across. Returns [(new message id, is header, is tagged)]."""
     with clean.permanent():
@@ -98,7 +108,7 @@ async def _deliver(context, s, msg, kind, is_user, tag, thread):
     bot = context.bot
     dest = int(s["counselor_id"] if is_user else s["user_id"])
     params = await reply_to(context, s, msg, is_user)
-    extra = {"message_thread_id": thread} if thread else {}
+    extra = await delivery_options(context, s, is_user, thread)
     sent = []
 
     if tag and kind == "text" and utf16(f"{tag}\n{msg.text}") <= 4096:
@@ -188,7 +198,7 @@ async def send_album(context, s, is_user, msgs):
             (caption, entities), has_tag = tagged(tag, caption, entities), True
         media.append(MEDIA[kind](media=file_id_of(msg, kind), caption=caption, caption_entities=entities))
         flags.append((kind, has_tag))
-    extra = {"message_thread_id": thread} if thread else {}
+    extra = await delivery_options(context, s, is_user, thread)
     head = []
     if tag and not flags[0][1]:
         with clean.permanent():
@@ -246,18 +256,19 @@ async def from_user(update, context, user):
 async def reply_target(context, c, msg):
     """In threaded mode the thread decides. Otherwise a reply picks the chat of the message replied to.
     Returns (session, error text)."""
+    lang = common.clang(c)
     if counselor.threads_on(context):
-        return await counselor.current_session(msg, context, c), "Not sent. Open an active user's thread."
+        return await counselor.current_session(msg, context, c), t("c_not_thread", lang)
     original = msg.reply_to_message
     if original:
         rows = await links(context, c["user_id"], original.message_id, False)
         if rows:
             s = await db(context).one("sessions", id=rows[0]["session_id"])
-            return s, "Not sent. That chat has ended."
+            return s, t("c_not_ended", lang)
         if len(await db(context).select("sessions", {"counselor_id": c["user_id"], "status": "active"})) > 1:
-            return None, "Not sent. I can't tell which chat that reply is for."
+            return None, t("c_not_unclear", lang)
     return (await counselor.current_session(msg, context, c),
-            "Not sent. Reply to a user's message, or choose a chat in My Counselees.")
+            t("c_not_choose", lang))
 
 
 async def from_counselor(update, context, c):
@@ -269,15 +280,16 @@ async def from_counselor(update, context, c):
     if not counselor.threads_on(context) and c.get("active_session_id") != s["id"]:
         # Replying to another user's message moves the chat there, and says so
         await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=c["user_id"])
-        await ui.send(context.bot, c["user_id"], f"Now chatting with {await common.chat_name(context, s)}.")
-    await relay(context, s, msg, False, "English")
+        await ui.send(context.bot, c["user_id"], t("c_now", common.clang(c), name=await common.chat_name(context, s)))
+    await relay(context, s, msg, False, common.clang(c))
     return CHAT
 
 
 async def identify(context, uid):
     """(is this person writing as a user, their language)."""
-    if await common.counselor(context, uid):
-        return False, "English"
+    c = await common.counselor(context, uid)
+    if c:
+        return False, common.clang(c)
     return True, await common.lang_of(context, uid)
 
 

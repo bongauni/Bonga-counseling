@@ -3,7 +3,7 @@
 ## Deploy (in this order)
 1. Test on a separate bot token and Supabase project first.
 2. Pick a quiet time and stop the running bot. Turn off auto-deploy on your host.
-3. Back up the database, then run `sql/001_schema.sql`, `sql/003_updates.sql` and `sql/004_unique_nicknames.sql` in the Supabase SQL editor.
+3. Back up the database, then run `sql/001_schema.sql`, `sql/003_updates.sql`, `sql/004_unique_nicknames.sql` and `sql/005_settings.sql` in the Supabase SQL editor.
 4. Set `SUPABASE_KEY` to the service_role (secret) key. Keep it only in your host's environment.
 5. Deploy this code. Start command is unchanged: `python counseling_bot.py`.
 6. Run `sql/002_security.sql`.
@@ -31,7 +31,7 @@ Used menus, notices and button presses are deleted. Chat messages, unanswered re
 admin alerts, broadcasts and the one message carrying the menu buttons stay.
 
 ## Updating an existing install
-Run `sql/003_updates.sql` and then `sql/004_unique_nicknames.sql` before deploying. Run only one copy of the bot: its cache depends on it.
+Run `sql/003_updates.sql` then `sql/004_unique_nicknames.sql` and `sql/005_settings.sql` before deploying. Run only one copy of the bot: its cache depends on it.
 
 ## To do
 - A native speaker should review the Amharic text in `bonga/texts.py`.

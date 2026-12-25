@@ -40,6 +40,11 @@ async def claim_nickname(context, table, uid, name, **values):
     return True
 
 
+def clang(c):
+    """A counselor's language."""
+    return (c or {}).get("language") or "English"
+
+
 async def lang_of(context, uid):
     return (await db(context).one("users", user_id=uid) or {}).get("language") or "English"
 
@@ -58,11 +63,12 @@ async def alert_admins(context, text):
             await ui.send(context.bot, admin, text)
 
 
-async def retire_card(context, session, note):
+async def retire_card(context, session, key, **kw):
     """Remove the request card and tell the counselor why."""
     if session.get("request_msg_id"):
         context.bot.screens.drop(context.bot, session["counselor_id"], [session["request_msg_id"]])
-    await ui.send(context.bot, session["counselor_id"], note)
+    c = await db(context).one("counselors", user_id=session["counselor_id"])
+    await ui.send(context.bot, session["counselor_id"], t(key, clang(c), **kw))
 
 
 async def notify_waitlist(context):
@@ -75,6 +81,9 @@ async def notify_waitlist(context):
 async def _notify_waiting(context, store):
     for row in await store.select("waitlist", order="created_at"):
         uid = row["user_id"]
+        user = await store.one("users", user_id=uid)
+        if user and user.get("notify_alerts") is False:
+            continue  # they stay on the list until alerts are back on
         if await store.rpc("list_counselors", p_user=uid):
             await ui.send(context.bot, uid, t("spot_open", await lang_of(context, uid)))
             await store.delete("waitlist", user_id=uid)
@@ -91,7 +100,8 @@ async def finish_chat(context, session_id, actor):
     await ui.send(context.bot, s["user_id"],
                   t("ended", lang, name=await nickname(context, "counselors", s["counselor_id"])))
     thread = s.get("thread_id")
-    await ui.send(context.bot, s["counselor_id"], t("ended", name=user_name), message_thread_id=thread)
+    c = await db(context).one("counselors", user_id=s["counselor_id"])
+    await ui.send(context.bot, s["counselor_id"], t("ended", clang(c), name=user_name), message_thread_id=thread)
     if thread:
         try:
             await context.bot.edit_forum_topic(int(s["counselor_id"]), thread, name=f"{user_name} (ended)")

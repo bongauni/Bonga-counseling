@@ -12,8 +12,8 @@ BUTTONS = {
     "urgent":    ("Urgent Help", "አስቸኳይ እገዛ", "danger"),
     "back":      ("Back", "ተመለስ", None),
     "done":      ("Done", "ጨርሻለሁ", "primary"),
-    "counselees": ("My Counselees", None, "primary"),
-    "settings":  ("Settings", None, None),
+    "counselees": ("My Counselees", "ተማካሪዎቼ", "primary"),
+    "settings":  ("Settings", "ቅንብሮች", None),
     "stats":     ("Statistics", None, None),
     "list":      ("List Counselors", None, None),
     "add":       ("Add Counselor", None, "primary"),
@@ -24,7 +24,7 @@ BUTTONS = {
     "close":     ("Close Panel", None, None),
 }
 
-USER_MENU = [["find"], ["requests", "end"], ["history", "topics"], ["help", "report"], ["urgent"]]
+USER_MENU = [["find"], ["requests", "end"], ["history", "settings"], ["help", "report"], ["urgent"]]
 COUNSELOR_MENU = [["counselees"], ["settings", "history"], ["end", "report"], ["help"]]
 ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["mode"], ["close"]]
 
@@ -95,6 +95,71 @@ MESSAGES = {
                    "ማጥፋት አልተቻለም። ቴሌግራም ይህን የሚፈቅደው ለ48 ሰዓት ብቻ ነው።"),
     "error": ("Something went wrong. Please try again.", "ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"),
 }
+
+# Settings, then everything a counselor reads
+MESSAGES.update({
+    "s_title": ("Settings\nNickname: {nickname}", "ቅንብሮች\nቅጽል ስም፦ {nickname}"),
+    "s_counselor": ("Sex: {sex}\nSpots: {spots}\nStatus: {status}", "ጾታ፦ {sex}\nቦታዎች፦ {spots}\nሁኔታ፦ {status}"),
+    "s_language": ("Language", "ቋንቋ"),
+    "s_nickname": ("Nickname", "ቅጽል ስም"),
+    "s_spots": ("Spots", "ቦታዎች"),
+    "s_sound": ("Message Sound", "የመልዕክት ድምፅ"),
+    "s_requests": ("Request Sound", "የጥያቄ ድምፅ"),
+    "s_reminders": ("Reply Reminders", "የምላሽ ማስታወሻ"),
+    "s_alerts": ("Free Counselor Alerts", "የነፃ አማካሪ ማሳወቂያ"),
+    "on": ("On", "በርቷል"), "off": ("Off", "ጠፍቷል"),
+    "available": ("Available", "ዝግጁ"), "away": ("Away", "አልተገኘም"),
+    "set_available": ("Set Available", "ዝግጁ አድርግ"), "set_away": ("Set Away", "አልገኝም አድርግ"),
+    "s_pick_language": ("Choose your language.", "ቋንቋ ይምረጡ።"),
+    "s_saved": ("Saved.", "ተቀምጧል።"),
+    "c_menu": ("Choose an option.", "አማራጭ ይምረጡ።"),
+    "c_nickname": ("Choose a nickname that users will see (2 to 20 letters or numbers).",
+                   "ተጠቃሚዎች የሚያዩትን ቅጽል ስም ይምረጡ (ከ2 እስከ 20 ፊደል ወይም ቁጥር)።"),
+    "c_sex": ("What is your sex?", "ጾታዎ ምንድን ነው?"),
+    "c_topics": ("Select the topics you can help with, then tap Done.",
+                 "ሊረዱባቸው የሚችሉትን ርዕሶች ይምረጡ፣ ከዚያ «ጨርሻለሁ» ይጫኑ።"),
+    "c_spots": ("How many users can you counsel at the same time?", "በአንድ ጊዜ ስንት ሰው ማማከር ይችላሉ?"),
+    "c_ready": ("You're set and available.", "ተዘጋጅተዋል፤ ዝግጁ ነዎት።"),
+    "c_topics_saved": ("Topics saved.", "ርዕሶች ተቀምጠዋል።"),
+    "c_help": ("Accept or Reject new requests.\nMy Counselees: your open chats.\n"
+               "Reply to a user's message to answer that user. Edit messages as usual.\n"
+               "To delete for both sides, reply /del to your own message.\n"
+               "Settings: language, sound, topics, spots, availability.\nEnd Chat ends only the chat you have open.",
+               "አዳዲስ ጥያቄዎችን ይቀበሉ ወይም ይከልክሉ።\nተማካሪዎቼ፦ ክፍት ውይይቶች።\n"
+               "ለተጠቃሚ ለመመለስ መልዕክቱን Reply ያድርጉ።\nለሁለቱም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።\n"
+               "ቅንብሮች፦ ቋንቋ፣ ድምፅ፣ ርዕሶች፣ ቦታዎች፣ ሁኔታ።\nውይይት ጨርስ የከፈቱትን ብቻ ይዘጋል።"),
+    "c_counts": ("Open chats: {open} of {limit}. Waiting requests: {waiting}.",
+                 "ክፍት ውይይቶች፦ {open} ከ {limit}። የሚጠብቁ ጥያቄዎች፦ {waiting}።"),
+    "c_open_thread": ("Open a user's thread to chat:", "ለመወያየት የተጠቃሚውን ክፍል ይክፈቱ፦"),
+    "c_choose": ("Choose who to chat with, or just reply to their message.",
+                 "የሚያወሩትን ይምረጡ፣ ወይም መልዕክታቸውን Reply ያድርጉ።"),
+    "c_no_thread": ("Open a user's thread first.", "መጀመሪያ የተጠቃሚውን ክፍል ይክፈቱ።"),
+    "c_no_chat": ("Choose a chat in My Counselees first.", "መጀመሪያ «ተማካሪዎቼ» ውስጥ ውይይት ይምረጡ።"),
+    "c_confirm_report": ("Report your chat with {name}?", "ከ{name} ጋር ያለውን ውይይት ሪፖርት ያድርጉ?"),
+    "c_full": ("Your spots are full. End a chat or raise your spots, then accept.",
+               "ቦታዎችዎ ሞልተዋል። ውይይት ይጨርሱ ወይም ቦታ ይጨምሩ፣ ከዚያ ይቀበሉ።"),
+    "c_previous": ("You are still in your previous chat. Switch in My Counselees.",
+                   "አሁንም በቀድሞው ውይይት ውስጥ ነዎት። «ተማካሪዎቼ» ውስጥ ይቀይሩ።"),
+    "c_started": ("Chat started with {name}.", "ከ{name} ጋር ውይይት ተጀምሯል።"),
+    "c_taken": ("{name}'s request is no longer available.", "የ{name} ጥያቄ ከአሁን በኋላ የለም።"),
+    "c_closed_full": ("{name}'s request closed because your spots are full.", "ቦታዎ ስለሞላ የ{name} ጥያቄ ተዘግቷል።"),
+    "c_declined": ("Request declined.", "ጥያቄውን አልተቀበሉም።"),
+    "c_expired": ("This request has expired.", "የጥያቄው ጊዜ አልፏል።"),
+    "c_accept": ("Accept", "ተቀበል"), "c_reject": ("Reject", "አትቀበል"),
+    "c_card": ("New request from {name}\nSex: {sex}\nLanguage: {language}\nTopics: {topics}",
+               "አዲስ ጥያቄ ከ{name}\nጾታ፦ {sex}\nቋንቋ፦ {language}\nርዕሶች፦ {topics}"),
+    "c_reminder": ("A message is waiting for your reply. See My Counselees.",
+                   "ምላሽዎን የሚጠብቅ መልዕክት አለ። «ተማካሪዎቼ» ይመልከቱ።"),
+    "c_now": ("Now chatting with {name}.", "አሁን ከ{name} ጋር እየተወያዩ ነው።"),
+    "c_ended_already": ("That chat has ended.", "ያ ውይይት አብቅቷል።"),
+    "c_not_thread": ("Not sent. Open an active user's thread.", "አልተላከም። ንቁ የሆነ የተጠቃሚ ክፍል ይክፈቱ።"),
+    "c_not_ended": ("Not sent. That chat has ended.", "አልተላከም። ያ ውይይት አብቅቷል።"),
+    "c_not_unclear": ("Not sent. I can't tell which chat that reply is for.", "አልተላከም። ምላሹ ለየትኛው ውይይት እንደሆነ አልታወቀም።"),
+    "c_not_choose": ("Not sent. Reply to a user's message, or choose a chat in My Counselees.",
+                     "አልተላከም። የተጠቃሚ መልዕክት Reply ያድርጉ ወይም «ተማካሪዎቼ» ውስጥ ይምረጡ።"),
+    "c_renamed": ("{old} is now called {new}.", "{old} ስማቸውን ወደ {new} ቀይረዋል።"),
+    "c_bad_nickname": ("That nickname can't be used. Try another.", "ይህን ቅጽል ስም መጠቀም አይቻልም። ሌላ ይሞክሩ።"),
+})
 
 LANGUAGES = ["English", "Amharic"]
 SEXES = {"male": ("Male", "ወንድ"), "female": ("Female", "ሴት")}

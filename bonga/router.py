@@ -1,9 +1,9 @@
 """Decides who sent an update and where it goes. All lasting state is in the database."""
 import asyncio
 
-from . import admin, common, config, counselor, relay, ui, user
+from . import admin, common, config, counselor, relay, settings, ui, user
 from .common import db
-from .texts import ADMIN_MENU, USER_MENU, COUNSELOR_MENU, action_of, t
+from .texts import ADMIN_MENU, USER_MENU, action_of, t
 
 ADMIN_ACTIONS = {"stats", "list", "add", "remove", "reset", "broadcast", "mode", "close"}
 
@@ -37,7 +37,7 @@ async def toggle_counselor_mode(update, context, uid):
         return await counselor.go(update, context, c, "sex")
     if not await common.topic_ids(context, "counselor_topics", uid):
         return await counselor.go(update, context, c, "topics")
-    await say("You're available.", reply_markup=ui.menu(COUNSELOR_MENU))
+    await say(t("c_ready", common.clang(c)), reply_markup=counselor.menu(c))
     await common.notify_waitlist(context)
 
 
@@ -72,7 +72,7 @@ async def show_start(update, context):
     if c:
         if counselor.needs_setup(c):
             return await counselor.go(update, context, c, c.get("state") or "nickname")
-        return await update.message.reply_text("Choose an option.", reply_markup=ui.menu(COUNSELOR_MENU))
+        return await update.message.reply_text(t("c_menu", common.clang(c)), reply_markup=counselor.menu(c))
     if uid in config.admin_ids():
         return await update.message.reply_text("Admin panel.", reply_markup=ui.menu(ADMIN_MENU))
     await user.start(update, context, await db(context).one("users", user_id=uid))
@@ -124,11 +124,18 @@ async def route(update, context):
         return await update.message.reply_text("Use /admin.", reply_markup=ui.menu(ADMIN_MENU))
 
     u = await db(context).one("users", user_id=uid)
-    if not u or not u.get("nickname") or (u.get("state") and u["state"] != "topics"):
+    if not u or not u.get("nickname") or (u.get("state") and u["state"] not in ("topics", "edit_nickname")):
         if not u or not u.get("state"):
             return await user.start(update, context, u)
         return await user.onboarding(update, context, u)
     lang = u.get("language") or "English"
+    if u.get("state") == "edit_nickname":
+        name = " ".join((update.message.text or "").split())
+        if not action:
+            if not user.valid_nickname(name):
+                return await update.message.reply_text(t("bad_nickname", lang))
+            return await settings.rename_user(update, context, u, name)
+        await db(context).update("users", {"state": None}, user_id=uid)
     if u.get("state") == "topics":
         if not action:
             return await user.onboarding(update, context, u)
@@ -182,7 +189,28 @@ async def handle_callback(update, context):
     u = None if c else await db(context).one("users", user_id=uid)
     if not c and not u:
         return
-    lang = "English" if c else u.get("language") or "English"
+    row = c or u
+    lang = row.get("language") or "English"
+
+    if verb in ("tog", "lang", "set"):
+        if c and counselor.needs_setup(c):
+            return
+        if verb == "tog":
+            return await settings.toggle(update, context, row, bool(c), arg)
+        close()
+        if verb == "lang":
+            return await settings.set_language(update, context, row, bool(c), arg)
+        if arg == "language":
+            return await settings.choose_language(update, context, row)
+        if c:
+            return await counselor.go(update, context, c, f"edit_{arg}")
+        if arg == "topics":
+            await user.ask_topics(update, context, uid, lang)
+            await db(context).update("users", {"state": "topics"}, user_id=uid)
+        elif arg == "nickname":
+            await query.message.reply_text(t("ask_nickname", lang))
+            await db(context).update("users", {"state": "edit_nickname"}, user_id=uid)
+        return
 
     if verb in ("tp", "tpdone"):
         table = "counselor_topics" if c else "user_topics"
@@ -200,7 +228,7 @@ async def handle_callback(update, context):
         if state == "topics":
             return await counselor.go(update, context, c, "spots")
         await db(context).update("counselors", {"state": None}, user_id=uid)
-        await query.message.reply_text("Topics saved.", reply_markup=ui.menu(COUNSELOR_MENU))
+        await query.message.reply_text(t("c_topics_saved", lang), reply_markup=counselor.menu(c))
         return await common.notify_waitlist(context)
 
     if verb in ("end", "endfind"):
@@ -227,23 +255,20 @@ async def handle_callback(update, context):
             s = await db(context).one("sessions", id=int(arg), counselor_id=uid, status="active")
             if not s:
                 close()
-                return await query.message.reply_text("That chat has ended.")
+                return await query.message.reply_text(t("c_ended_already", lang))
             await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=uid)
             name = await common.chat_name(context, s)
             close()
-            await query.message.reply_text(f"Now chatting with {name}.")
-        elif verb == "set" and not counselor.needs_setup(c):
-            close()
-            await counselor.go(update, context, c,
-                               {"topics": "edit_topics", "spots": "edit_spots", "nickname": "edit_nickname"}[arg])
+            await query.message.reply_text(t("c_now", lang, name=name))
         elif verb == "avail" and arg in ("available", "away"):
             await db(context).update("counselors", {"status": arg}, user_id=uid)
-            await query.edit_message_text(f"Status: {'Away' if arg == 'away' else 'Available'}")
+            text, markup = settings.panel({**c, "status": arg}, True)
+            await query.edit_message_text(text, reply_markup=markup)
             if arg == "available":
                 await common.notify_waitlist(context)
         elif verb == "spots" and c.get("state") in ("spots", "edit_spots"):
             await db(context).update("counselors", {"spot_limit": int(arg)}, user_id=uid)
-            await query.edit_message_text(f"Spots: {arg}")
+            await query.edit_message_text(f"{t('s_spots', lang)}: {arg}")
             if c["state"] == "spots":
                 await counselor.finish_setup(update, context, c)
             else:
@@ -255,10 +280,11 @@ async def handle_callback(update, context):
             if res["result"] != "ok":
                 return await query.edit_message_text(t("gone", lang))
             await query.edit_message_text(t("cancelled", lang))
-            await common.retire_card(context, res["session"],
-                                     f"{u['nickname']}'s request is no longer available.")
+            await common.retire_card(context, res["session"], "c_taken", name=u["nickname"])
         elif verb == "wait":
             await db(context).upsert("waitlist", {"user_id": uid})
+            if u.get("notify_alerts") is False:  # asking to be told turns alerts back on
+                await db(context).update("users", {"notify_alerts": True}, user_id=uid)
             await query.edit_message_text(t("will_notify", lang))
             chosen = await common.topic_ids(context, "user_topics", uid)
             names = ", ".join(tp["en"] for tp in await common.topics(context) if tp["id"] in chosen)

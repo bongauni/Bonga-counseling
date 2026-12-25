@@ -230,7 +230,8 @@ async def main():
     schema = (ROOT / "sql/001_schema.sql").read_text()
     updates = (ROOT / "sql/003_updates.sql").read_text()
     nicks = (ROOT / "sql/004_unique_nicknames.sql").read_text()
-    for script in (schema, schema, updates, updates, nicks, nicks):  # each is safe to run twice
+    prefs = (ROOT / "sql/005_settings.sql").read_text()
+    for script in (schema, schema, updates, updates, nicks, nicks, prefs, prefs):  # each is safe to run twice
         db.execute(script)
     old = db.execute("select * from sessions").fetchall()
     assert len(old) == 1 and old[0]["status"] == "active", old
@@ -498,6 +499,43 @@ async def main():
     await settle()
     assert ("tidy", {"chat_id": 61, "message_id": typed}, 0) not in w.bot.calls
     print("ok  used menus and button presses are removed; chat and safety text stay")
+
+    # Settings: language, sound, alerts and nickname for both roles
+    w.bot.bot.has_topics_enabled = False
+    await counselor_signup(w, 71, "Liya", 2)
+    await w.say(61, "Settings")
+    await w.tap(61, "set:language")
+    before = len(w.bot.log)
+    await w.tap(61, "lang:Amharic")
+    assert w.got(61, "ተቀምጧል", before)
+    await w.say(71, "ቅንብሮች")
+    await w.tap(71, "lang:Amharic")
+    await w.tap(71, "tog:sound")
+    await w.tap(61, "tog:alerts")
+    w.db.clear()
+    assert db.execute("select notify_sound s, language l from counselors where user_id='71'").fetchone() == {"s": False, "l": "Amharic"}
+    before = len(w.bot.log)
+    await w.say(71, "እገዛ")
+    assert w.got(71, "ተማካሪዎቼ", before)
+    await w.say(61, "አማካሪ ፈልግ")
+    offered = [b.text for row in w.bot.log[-1][2].keyboard for b in row]
+    liya = next(x for x in offered if x.startswith("Liya"))
+    before = len(w.bot.log)
+    await w.say(61, liya)
+    assert w.got(71, "አዲስ ጥያቄ", before)
+    await w.tap(71, f"acc:{w.session(61, 71)['id']}")
+    calls = len(w.bot.calls)
+    await w.say(61, "quiet please")
+    sent = [k for n, k, _ in w.bot.calls[calls:] if n == "send_message" and "quiet please" in k["text"]][0]
+    assert sent["disable_notification"] is True
+    await w.tap(61, "set:nickname")
+    before = len(w.bot.log)
+    await w.say(61, "Liya")
+    assert w.got(61, "ተይዟል", before)
+    await w.say(61, "Fresh")
+    assert w.got(71, "Fresh", before)
+    assert db.execute("select nickname n, state s from users where user_id='61'").fetchone() == {"n": "Fresh", "s": None}
+    print("ok  settings: language, sound, alerts, nickname")
 
     db.execute((ROOT / "sql/002_security.sql").read_text().replace("to service_role", "to postgres")
                .replace(", anon, authenticated", ""))

@@ -1,7 +1,7 @@
 """Counselee side: onboarding, finding a counselor, requests."""
 import re
 
-from . import clean, common, config, ui
+from . import clean, common, config, settings, ui
 from .common import db
 from .texts import LANGUAGES, SEXES, USER_MENU, action_of, idx, label, sex_of, t
 
@@ -80,12 +80,16 @@ async def request_counselor(update, context, user, name):
         return await reply(t(key, lang, max=config.MAX_PENDING), reply_markup=ui.menu(USER_MENU, lang))
 
     chosen = await common.topic_ids(context, "user_topics", uid)
-    names = ", ".join(tp["en"] for tp in await common.topics(context) if tp["id"] in chosen)
+    c = await db(context).one("counselors", user_id=target["id"])
+    clg = common.clang(c)
+    names = ", ".join(tp["am" if clg == "Amharic" else "en"] for tp in await common.topics(context) if tp["id"] in chosen)
     sid = res["session_id"]
     card = await ui.send(
         context.bot, target["id"],
-        f"New request from {user['nickname']}\nSex: {SEXES[user['sex']][0]}\nLanguage: {lang}\nTopics: {names}",
-        reply_markup=ui.inline([("Accept", f"acc:{sid}", "success"), ("Reject", f"rej:{sid}", "danger")]))
+        t("c_card", clg, name=user["nickname"], sex=SEXES[user["sex"]][idx(clg)], language=lang, topics=names),
+        reply_markup=ui.inline([(t("c_accept", clg), f"acc:{sid}", "success"),
+                                (t("c_reject", clg), f"rej:{sid}", "danger")]),
+        disable_notification=c.get("notify_requests") is False)
     if not card:
         await db(context).rpc("close_request", p_session=sid, p_actor=uid, p_status="cancelled")
         return await reply(t("unavailable_counselor", lang), reply_markup=ui.menu(USER_MENU, lang))
@@ -123,6 +127,8 @@ async def handle(update, context, user, action):
             [(t("yes_end", lang), f"end:{session['id']}", "danger"), (t("keep", lang), "keep")]))
     elif action == "history":
         await msg.reply_text(await common.history_text(context, user_id=uid) or t("no_history", lang))
+    elif action == "settings":
+        await settings.show(update, context, user, False)
     elif action == "topics":
         await ask_topics(update, context, uid, lang)
         await store.update("users", {"state": "topics"}, user_id=uid)
