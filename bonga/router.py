@@ -60,7 +60,7 @@ async def claim_invite(context, tg_user):
 
 def tidy_input(update, context):
     """Remove the command or button press that was just handled."""
-    context.bot.screens.drop(context.bot, update.effective_user.id, [update.message.message_id])
+    context.bot.screens.tidy(context.bot, update.effective_user.id, [update.message.message_id])
 
 
 async def start(update, context):
@@ -195,7 +195,7 @@ async def handle_callback(update, context):
         return
 
     def close():
-        context.bot.screens.drop(context.bot, uid, [tapped])
+        context.bot.screens.tidy(context.bot, uid, [tapped])
     if verb in ("rm", "rminv"):
         if uid in config.admin_ids():
             await admin.callback(update, context, verb, arg)

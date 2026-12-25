@@ -15,6 +15,7 @@ from bonga.db import CachedDB
 from telegram import MessageEntity
 
 relay.ALBUM_WAIT = 0.05
+clean.DELAY = 0
 
 DSN = os.environ["TEST_DSN"]
 ROOT = pathlib.Path(__file__).parent.parent
@@ -597,6 +598,15 @@ async def main():
     assert not db.execute("select 1 from counselors where user_id='81'").fetchone()
     assert db.execute("select status s from sessions where id=%s", (tmp,)).fetchone()["s"] == "ended"
     print("ok  reports: reasons, after end, routing, block and unblock")
+
+    w.bot.screens.enabled = False
+    w.bot.screens.temp.clear()
+    calls = len(w.bot.calls)
+    await w.say(22, "Help")
+    await w.say(22, "History")
+    await asyncio.gather(*list(w.bot.screens.tasks))
+    assert not [c for c in w.bot.calls[calls:] if c[0] == "tidy"]
+    print("ok  CLEAN_CHAT=off removes nothing")
 
     db.execute((ROOT / "sql/002_security.sql").read_text().replace("to service_role", "to postgres")
                .replace(", anon, authenticated", ""))

@@ -6,12 +6,14 @@ The list lives in memory: after a restart, messages already on screen stay there
 import asyncio
 import contextlib
 import contextvars
+import os
 
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup, ReplyKeyboardRemove
 from telegram.error import TelegramError
 from telegram.ext import ExtBot
 
 _permanent = contextvars.ContextVar("permanent", default=False)
+DELAY = 1.0  # seconds: let the reply arrive before anything is deleted
 
 
 @contextlib.contextmanager
@@ -29,10 +31,11 @@ class Screens:
         self.temp = {}   # chat id -> {message id: has inline buttons}
         self.menu = {}   # chat id -> the message carrying the menu buttons
         self.tasks = set()
+        self.enabled = os.environ.get("CLEAN_CHAT", "on").strip().lower() != "off"
 
     def note(self, bot, chat_id, message_id, markup):
         """Call for every message the bot sends."""
-        if _permanent.get():
+        if not self.enabled or _permanent.get():
             return
         chat = int(chat_id)
         if isinstance(markup, ReplyKeyboardMarkup):
@@ -55,12 +58,18 @@ class Screens:
             del shown[m]
         self.drop(bot, chat, gone)
 
+    def tidy(self, bot, chat_id, ids):
+        """Cosmetic removal, skipped when CLEAN_CHAT=off."""
+        if self.enabled:
+            self.drop(bot, chat_id, ids)
+
     def drop(self, bot, chat_id, ids):
-        """Delete in the background so nobody waits for the tidying."""
+        """Delete in the background so nobody waits for it. Used directly for request cards."""
         if not ids:
             return
 
         async def run():
+            await asyncio.sleep(DELAY)
             for start in range(0, len(ids), 100):
                 try:
                     await bot.delete_messages(int(chat_id), ids[start:start + 100])
