@@ -3,7 +3,7 @@ import asyncio
 
 from telegram.error import TelegramError
 
-from . import config, ui
+from . import clean, config, ui
 from .texts import t
 
 
@@ -53,18 +53,15 @@ async def topics(context):
 
 
 async def alert_admins(context, text):
-    for admin in config.admin_ids():
-        await ui.send(context.bot, admin, text)
+    with clean.permanent():
+        for admin in config.admin_ids():
+            await ui.send(context.bot, admin, text)
 
 
 async def retire_card(context, session, note):
-    """Remove the Accept/Reject buttons and tell the counselor, since edits don't notify."""
+    """Remove the request card and tell the counselor why."""
     if session.get("request_msg_id"):
-        try:
-            await context.bot.edit_message_text(note, chat_id=int(session["counselor_id"]),
-                                                message_id=session["request_msg_id"])
-        except TelegramError as e:
-            ui.log.warning("Could not edit request card: %s", e)
+        context.bot.screens.drop(context.bot, session["counselor_id"], [session["request_msg_id"]])
     await ui.send(context.bot, session["counselor_id"], note)
 
 

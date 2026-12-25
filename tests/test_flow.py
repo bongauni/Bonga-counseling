@@ -10,7 +10,7 @@ from types import SimpleNamespace as NS
 import psycopg
 from psycopg.rows import dict_row
 
-from bonga import jobs, relay, router
+from bonga import clean, jobs, relay, router
 from bonga.db import CachedDB
 from telegram import MessageEntity
 
@@ -74,6 +74,7 @@ class Bot:
     def __init__(self):
         self.log, self.calls, self.n, self.threads = [], [], 100, 0
         self.bot = NS(has_topics_enabled=False)
+        self.screens, self.visible = clean.Screens(), {}
 
     def _new(self, name, **kw):
         self.n += 1
@@ -82,7 +83,10 @@ class Bot:
 
     async def send_message(self, chat_id, text, reply_markup=None, message_thread_id=None, **kw):
         self.log.append((str(chat_id), text, reply_markup, message_thread_id))
-        return self._new("send_message", chat_id=chat_id, text=text, **kw)
+        sent = self._new("send_message", chat_id=chat_id, text=text, **kw)
+        self.visible.setdefault(int(chat_id), {})[sent.message_id] = text
+        self.screens.note(self, chat_id, sent.message_id, reply_markup)
+        return sent
 
     async def copy_message(self, chat_id, from_chat_id, message_id, message_thread_id=None, **kw):
         self.log.append((str(chat_id), f"copy from {from_chat_id}", None, message_thread_id))
@@ -101,6 +105,11 @@ class Bot:
 
     async def edit_message_media(self, **kw):
         self.calls.append(("edit_media", kw, 0))
+
+    async def delete_messages(self, chat_id, message_ids):
+        for m in message_ids:
+            self.visible.get(int(chat_id), {}).pop(m, None)
+            self.calls.append(("tidy", dict(chat_id=chat_id, message_id=m), 0))
 
     async def delete_message(self, chat_id, message_id):
         self.calls.append(("delete", dict(chat_id=chat_id, message_id=message_id), 0))
@@ -166,7 +175,9 @@ class World:
 
         async def edit(t, **k):
             await self.bot.send_message(uid, t)
-        msg = NS(reply_text=reply_text, message_thread_id=None)
+        # the message holding the tapped button: the newest one with that button
+        holder = next((n for name, kw, n in reversed(self.bot.calls) if name == "send_message" and int(kw["chat_id"]) == uid), 1)
+        msg = NS(reply_text=reply_text, message_thread_id=None, message_id=holder)
         query = NS(data=data, answer=nothing, edit_message_text=edit, edit_message_reply_markup=nothing,
                    message=msg, from_user=NS(id=uid))
         await router.callback(NS(callback_query=query, effective_message=msg, effective_user=NS(id=uid)),
@@ -462,6 +473,32 @@ async def main():
     await w.say(ADMIN, "Reset User Data")
     await w.say(ADMIN, str(U))
     assert not db.execute("select 1 from users where user_id='21'").fetchone()
+    # Cleanup: only conversation, the menu message and lasting notices remain
+    async def settle():
+        await asyncio.gather(*list(w.bot.screens.tasks))
+
+    def on_screen(uid):
+        return list(w.bot.visible.get(uid, {}).values())
+    await w.say(61, "/start")
+    await w.say(61, "English")
+    await w.say(61, "Clean")
+    await w.say(61, "Male")
+    await w.tap(61, "tp:2")
+    await w.tap(61, "tpdone")
+    pressed = await w.say(61, "My Requests")
+    await w.say(61, "Help")
+    await settle()
+    assert ("tidy", {"chat_id": 61, "message_id": pressed}, 0) in w.bot.calls
+    assert len(on_screen(61)) == 1 and on_screen(61)[0].startswith("Find Counselor:"), on_screen(61)
+    await w.say(61, "Urgent Help")
+    await w.say(61, "History")
+    await settle()
+    assert any("immediate danger" in x for x in on_screen(61))
+    typed = await w.say(61, "hello?")
+    await settle()
+    assert ("tidy", {"chat_id": 61, "message_id": typed}, 0) not in w.bot.calls
+    print("ok  used menus and button presses are removed; chat and safety text stay")
+
     db.execute((ROOT / "sql/002_security.sql").read_text().replace("to service_role", "to postgres")
                .replace(", anon, authenticated", ""))
     print("ok  admin actions and security script\nALL PASSED")

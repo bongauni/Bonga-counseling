@@ -3,7 +3,7 @@ import asyncio
 import re
 
 
-from . import common, ui
+from . import clean, common, ui
 from .common import db
 from .texts import ADMIN_MENU, t
 
@@ -81,10 +81,9 @@ async def text_input(update, context):
         context.user_data.pop("admin")
         sent = failed = 0
         for user in await store.select("users"):
-            if await ui.send(context.bot, user["user_id"], text):
-                sent += 1
-            else:
-                failed += 1
+            with clean.permanent():
+                delivered = await ui.send(context.bot, user["user_id"], text)
+            sent, failed = sent + bool(delivered), failed + (not delivered)
             await asyncio.sleep(0.05)  # stay under Telegram's rate limit
         return await reply(update, f"Broadcast finished. Sent: {sent}. Failed: {failed}.")
 

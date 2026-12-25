@@ -51,7 +51,18 @@ async def claim_invite(context, tg_user):
     await store.delete("counselor_invites", username=invite["username"])
 
 
+def tidy_input(update, context):
+    """Remove the command or button press that was just handled."""
+    context.bot.screens.drop(context.bot, update.effective_user.id, [update.message.message_id])
+
+
 async def start(update, context):
+    context.bot.screens.sweep(context.bot, update.effective_user.id)
+    await show_start(update, context)
+    tidy_input(update, context)
+
+
+async def show_start(update, context):
     uid = str(update.effective_user.id)
     context.user_data.pop("admin", None)
     await claim_invite(context, update.effective_user)
@@ -66,8 +77,10 @@ async def start(update, context):
 
 
 async def admin_command(update, context):
+    context.bot.screens.sweep(context.bot, update.effective_user.id)
     if str(update.effective_user.id) in config.admin_ids():
         await update.message.reply_text("Admin panel.", reply_markup=ui.menu(ADMIN_MENU))
+    tidy_input(update, context)
 
 
 async def cancel(update, context):
@@ -76,6 +89,12 @@ async def cancel(update, context):
 
 
 async def message(update, context):
+    context.bot.screens.sweep(context.bot, update.effective_user.id)
+    if await route(update, context) != relay.CHAT:  # chat messages stay, even ones that failed to send
+        tidy_input(update, context)
+
+
+async def route(update, context):
     uid = str(update.effective_user.id)
     action = action_of((update.message.text or "").strip())
     is_admin = uid in config.admin_ids()
@@ -86,7 +105,7 @@ async def message(update, context):
         if action != "close":
             return await admin.handle(update, context, action)
         context.user_data.pop("admin", None)
-        return await start(update, context)
+        return await show_start(update, context)
     if is_admin and context.user_data.get("admin"):
         return await admin.text_input(update, context)
 
@@ -119,7 +138,7 @@ async def message(update, context):
     text = update.message.text or ""
     if " · " in text and not await common.active_session(context, uid):
         return await user.request_counselor(update, context, u, text.rsplit(" · ", 1)[0])
-    await relay.from_user(update, context, u)
+    return await relay.from_user(update, context, u)
 
 
 async def toggle_topic(update, context, table, uid, topic_id, lang):
@@ -137,12 +156,17 @@ async def callback(update, context):
     await query.answer()
     uid = str(update.effective_user.id)
     verb, _, arg = query.data.partition(":")
+    tapped = query.message.message_id
+    context.bot.screens.sweep(context.bot, uid, keep=tapped)
+
+    def close():
+        context.bot.screens.drop(context.bot, uid, [tapped])
     if verb in ("rm", "rminv"):
         if uid in config.admin_ids():
             await admin.callback(update, context, verb, arg)
         return
     if verb == "keep":
-        return await query.edit_message_reply_markup(None)
+        return close()
 
     c = await common.counselor(context, uid)
     u = None if c else await db(context).one("users", user_id=uid)
@@ -154,12 +178,12 @@ async def callback(update, context):
         table = "counselor_topics" if c else "user_topics"
         state = (c or u).get("state")
         if state not in ("topics", "edit_topics"):
-            return await query.edit_message_reply_markup(None)
+            return close()
         if verb == "tp":
             return await toggle_topic(update, context, table, uid, int(arg), lang)
         if not await common.topic_ids(context, table, uid):
             return await query.message.reply_text(t("need_topic", lang))
-        await query.edit_message_reply_markup(None)
+        close()
         if not c:
             await db(context).update("users", {"state": None, "registered": True}, user_id=uid)
             return await query.message.reply_text(t("ready", lang), reply_markup=ui.menu(USER_MENU, lang))
@@ -171,7 +195,7 @@ async def callback(update, context):
 
     if verb in ("end", "endfind"):
         s = await common.finish_chat(context, int(arg), uid)
-        await query.edit_message_reply_markup(None)
+        close()
         if s and verb == "endfind" and u:
             await user.show_counselors(update, context, uid, lang)
         return
@@ -192,11 +216,14 @@ async def callback(update, context):
         elif verb == "switch":
             s = await db(context).one("sessions", id=int(arg), counselor_id=uid, status="active")
             if not s:
+                close()
                 return await query.message.reply_text("That chat has ended.")
             await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=uid)
             name = await common.chat_name(context, s)
+            close()
             await query.message.reply_text(f"Now chatting with {name}.")
         elif verb == "set" and not counselor.needs_setup(c):
+            close()
             await counselor.go(update, context, c,
                                {"topics": "edit_topics", "spots": "edit_spots", "nickname": "edit_nickname"}[arg])
         elif verb == "avail" and arg in ("available", "away"):

@@ -148,11 +148,12 @@ async def accept(update, context, c, sid):
         mine = await db(context).one("sessions", id=sid)
         if mine and mine["status"] == "active" and mine["counselor_id"] == c["user_id"]:
             return  # a second tap on the same Accept button
-        return await query.edit_message_text(t("gone"))
+        context.bot.screens.drop(context.bot, c["user_id"], [query.message.message_id])
+        return await ui.send(context.bot, c["user_id"], t("gone"))
 
     uid = res["user_id"]
     user_name = await common.nickname(context, "users", uid)
-    await query.edit_message_text(f"You accepted {user_name}.")
+    context.bot.screens.drop(context.bot, c["user_id"], [query.message.message_id])
     thread = None
     if threads_on(context):
         try:
@@ -182,8 +183,9 @@ async def accept(update, context, c, sid):
 
 async def reject(update, context, c, sid):
     res = await db(context).rpc("close_request", p_session=sid, p_actor=c["user_id"], p_status="rejected")
+    context.bot.screens.drop(context.bot, c["user_id"], [update.callback_query.message.message_id])
     if res["result"] != "ok":
-        return await update.callback_query.edit_message_text(t("gone"))
+        return await ui.send(context.bot, c["user_id"], t("gone"))
     uid = res["session"]["user_id"]
-    await update.callback_query.edit_message_text("Request declined.")
+    await ui.send(context.bot, c["user_id"], "Request declined.")
     await ui.send(context.bot, uid, t("rejected", await common.lang_of(context, uid), name=c["nickname"]))

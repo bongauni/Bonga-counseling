@@ -26,6 +26,10 @@ Reply, edit, albums, files, voice, stickers and GIFs work as in any Telegram cha
 user's message to answer that user. Telegram does not tell bots about deletions, so reply `/del` to your own
 message to delete it for both sides (within 48 hours). Files stay on Telegram; only their file IDs are stored.
 
+## Clean chat
+Used menus, notices and button presses are deleted. Chat messages, unanswered request cards, urgent-help text,
+admin alerts, broadcasts and the one message carrying the menu buttons stay.
+
 ## Updating an existing install
 Run `sql/003_updates.sql` and then `sql/004_unique_nicknames.sql` before deploying. Run only one copy of the bot: its cache depends on it.
 

@@ -1,9 +1,7 @@
 """Counselee side: onboarding, finding a counselor, requests."""
 import re
 
-from telegram.error import TelegramError
-
-from . import common, config, ui
+from . import clean, common, config, ui
 from .common import db
 from .texts import LANGUAGES, SEXES, USER_MENU, action_of, idx, label, sex_of, t
 
@@ -94,11 +92,7 @@ async def request_counselor(update, context, user, name):
     await db(context).update("sessions", {"request_msg_id": card.message_id}, id=sid)
     # Another counselor may have accepted while the card was being sent: take its buttons away
     if (await db(context).one("sessions", id=sid))["status"] != "pending":
-        try:
-            await context.bot.edit_message_text("This request is no longer available.",
-                                                chat_id=int(target["id"]), message_id=card.message_id)
-        except TelegramError as e:
-            ui.log.warning("Could not edit request card: %s", e)
+        context.bot.screens.drop(context.bot, target["id"], [card.message_id])
     await reply(t("sent", lang, name=name), reply_markup=ui.menu(USER_MENU, lang))
 
 
@@ -138,7 +132,8 @@ async def handle(update, context, user, action):
         await msg.reply_text(t("confirm_report", lang), reply_markup=ui.inline(
             [(t("yes_report", lang), f"report:{session['id']}", "danger")]))
     elif action == "urgent":
-        await msg.reply_text(t("urgent", lang))
+        with clean.permanent():
+            await msg.reply_text(t("urgent", lang))
         await common.alert_admins(context, f"URGENT: {user['nickname']} (ID {uid}) asked for urgent help.")
     elif action == "help":
         await msg.reply_text(t("help", lang), reply_markup=ui.menu(USER_MENU, lang))

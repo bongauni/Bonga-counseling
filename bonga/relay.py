@@ -9,7 +9,7 @@ from telegram import (InputMediaAnimation, InputMediaAudio, InputMediaDocument, 
                       InputMediaVideo, MessageEntity, ReplyParameters)
 from telegram.error import BadRequest, TelegramError
 
-from . import common, counselor, ui
+from . import clean, common, counselor, ui
 from .common import db
 from .texts import t
 
@@ -19,6 +19,7 @@ BARE = ("sticker", "video_note", "poll", "dice")
 MEDIA = {"animation": InputMediaAnimation, "photo": InputMediaPhoto, "video": InputMediaVideo,
          "audio": InputMediaAudio, "document": InputMediaDocument}
 ALBUM_WAIT = 1.0
+CHAT = "chat"  # returned for conversation messages, which are never cleaned up
 
 
 def utf16(text):
@@ -89,6 +90,11 @@ async def with_reply(send, params, **kw):
 
 async def deliver(context, s, msg, kind, is_user, tag, thread):
     """Send one message across. Returns [(new message id, is header, is tagged)]."""
+    with clean.permanent():
+        return await _deliver(context, s, msg, kind, is_user, tag, thread)
+
+
+async def _deliver(context, s, msg, kind, is_user, tag, thread):
     bot = context.bot
     dest = int(s["counselor_id"] if is_user else s["user_id"])
     params = await reply_to(context, s, msg, is_user)
@@ -157,6 +163,7 @@ async def flush(context, uid):
         if not album:
             return
         s, is_user, msgs, lang = album["session"], album["is_user"], album["msgs"], album["lang"]
+        context.bot.screens.sweep(context.bot, s["counselor_id" if is_user else "user_id"], notices_only=True)
         try:
             if len(msgs) == 1:
                 kind = kind_of(msgs[0])
@@ -184,7 +191,8 @@ async def send_album(context, s, is_user, msgs):
     extra = {"message_thread_id": thread} if thread else {}
     head = []
     if tag and not flags[0][1]:
-        h = await context.bot.send_message(chat_id=int(s["counselor_id"]), text=f"{tag}:", **extra)
+        with clean.permanent():
+            h = await context.bot.send_message(chat_id=int(s["counselor_id"]), text=f"{tag}:", **extra)
         head = [(h.message_id, True, False)]
     sent = await context.bot.send_media_group(
         chat_id=int(s["counselor_id"] if is_user else s["user_id"]), media=media,
@@ -215,6 +223,7 @@ async def relay(context, s, msg, is_user, lang):
         albums(context)[uid] = album
         context.application.create_task(flush_later(context, uid, album))
         return
+    context.bot.screens.sweep(context.bot, s["counselor_id" if is_user else "user_id"], notices_only=True)
     tag, thread = await destination(context, s, is_user)
     try:
         delivered = await deliver(context, s, msg, kind, is_user, tag, thread)
@@ -227,9 +236,11 @@ async def relay(context, s, msg, is_user, lang):
 async def from_user(update, context, user):
     msg, lang = update.effective_message, user.get("language") or "English"
     s = await common.active_session(context, user["user_id"])
-    if not s:
-        return await msg.reply_text(t("not_connected", lang))
-    await relay(context, s, msg, True, lang)
+    if s:
+        await relay(context, s, msg, True, lang)
+    else:
+        await msg.reply_text(t("not_connected", lang))
+    return CHAT
 
 
 async def reply_target(context, c, msg):
@@ -253,12 +264,14 @@ async def from_counselor(update, context, c):
     msg = update.effective_message
     s, error = await reply_target(context, c, msg)
     if not s or s["status"] != "active":
-        return await msg.reply_text(error)
+        await msg.reply_text(error)
+        return CHAT
     if not counselor.threads_on(context) and c.get("active_session_id") != s["id"]:
         # Replying to another user's message moves the chat there, and says so
         await db(context).update("counselors", {"active_session_id": s["id"]}, user_id=c["user_id"])
         await ui.send(context.bot, c["user_id"], f"Now chatting with {await common.chat_name(context, s)}.")
     await relay(context, s, msg, False, "English")
+    return CHAT
 
 
 async def identify(context, uid):
@@ -314,12 +327,14 @@ async def edited(update, context):
 async def delete(update, context):
     """Reply /del to your own message. Telegram does not tell bots about ordinary deletions."""
     msg, uid = update.effective_message, str(update.effective_user.id)
+    context.bot.screens.sweep(context.bot, uid)
     is_user, lang = await identify(context, uid)
     await flush(context, uid)
     original = msg.reply_to_message
     rows = await links(context, uid, original.message_id, is_user) if original else []
     rows = [r for r in rows if r["from_user"] == is_user]
     if not rows:
+        context.bot.screens.drop(context.bot, uid, [msg.message_id])
         return await msg.reply_text(t("del_how", lang))
     other = int(rows[0]["counselor_id"] if is_user else rows[0]["user_id"])
     try:

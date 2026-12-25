@@ -7,6 +7,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Mes
                           MessageReactionHandler, filters)
 
 from . import jobs, relay, router, ui
+from .clean import CleanBot
 from .db import CachedDB, SupabaseDB
 from .processor import PerUserProcessor
 from .texts import t
@@ -43,7 +44,7 @@ async def on_error(update, context):
 def main():
     logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s", level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain the bot token
-    app = (Application.builder().token(os.environ["BOT_TOKEN"]).post_init(post_init)
+    app = (Application.builder().bot(CleanBot(os.environ["BOT_TOKEN"])).post_init(post_init)
            .concurrent_updates(PerUserProcessor()).build())
     private = filters.ChatType.PRIVATE & filters.UpdateType.MESSAGE
     app.add_handler(CommandHandler(["start", "menu"], router.start, filters=private))
