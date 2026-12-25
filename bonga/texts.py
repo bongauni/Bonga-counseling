@@ -8,6 +8,7 @@ BUTTONS = {
     "history":   ("History", "ታሪክ", None),
     "topics":    ("My Topics", "ርዕሶቼ", None),
     "report":    ("Report", "ሪፖርት", None),
+    "reports":   ("Reports", None, "primary"),
     "help":      ("Help", "እገዛ", None),
     "urgent":    ("Urgent Help", "አስቸኳይ እገዛ", "danger"),
     "back":      ("Back", "ተመለስ", None),
@@ -26,7 +27,7 @@ BUTTONS = {
 
 USER_MENU = [["find"], ["requests", "end"], ["history", "settings"], ["help", "report"], ["urgent"]]
 COUNSELOR_MENU = [["counselees"], ["settings", "history"], ["end", "report"], ["help"]]
-ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["mode"], ["close"]]
+ADMIN_MENU = [["stats", "list"], ["add", "remove"], ["reset", "broadcast"], ["reports", "mode"], ["close"]]
 
 MESSAGES = {
     "welcome": ("Welcome to the anonymous counseling service.\nChoose your language.", None),
@@ -159,6 +160,23 @@ MESSAGES.update({
                      "አልተላከም። የተጠቃሚ መልዕክት Reply ያድርጉ ወይም «ተማካሪዎቼ» ውስጥ ይምረጡ።"),
     "c_renamed": ("{old} is now called {new}.", "{old} ስማቸውን ወደ {new} ቀይረዋል።"),
     "c_bad_nickname": ("That nickname can't be used. Try another.", "ይህን ቅጽል ስም መጠቀም አይቻልም። ሌላ ይሞክሩ።"),
+})
+
+MESSAGES.update({
+    "r_none": ("There is no chat to report. You can report a chat for 48 hours after it ends.",
+               "ሪፖርት የሚደረግ ውይይት የለም። ውይይት ካበቃ በኋላ ለ48 ሰዓት ሪፖርት ማድረግ ይቻላል።"),
+    "r_which": ("Which chat do you want to report?", "የትኛውን ውይይት ሪፖርት ማድረግ ይፈልጋሉ?"),
+    "r_ended": ("ended", "አብቅቷል"),
+    "r_why": ("Why are you reporting this chat? Choosing a reason sends the report to the admins.",
+              "ይህን ውይይት ለምን ሪፖርት ያደርጋሉ? ምክንያት ሲመርጡ ሪፖርቱ ለአስተዳዳሪዎች ይላካል።"),
+    "r_h": ("Harassment", "ትንኮሳ"),
+    "r_i": ("Inappropriate Content", "ተገቢ ያልሆነ ይዘት"),
+    "r_p": ("Asked For Personal Details", "የግል መረጃ ጠይቀዋል"),
+    "r_o": ("Other", "ሌላ"),
+    "r_duplicate": ("You already reported this chat.", "ይህን ውይይት አስቀድመው ሪፖርት አድርገዋል።"),
+    "r_saved": ("Your report was saved. No admin could be alerted yet.",
+                "ሪፖርትዎ ተቀምጧል። እስካሁን አስተዳዳሪ ማሳወቅ አልተቻለም።"),
+    "blocked": ("You can no longer use this service.", "ከአሁን በኋላ ይህን አገልግሎት መጠቀም አይችሉም።"),
 })
 
 LANGUAGES = ["English", "Amharic"]

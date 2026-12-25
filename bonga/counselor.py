@@ -1,7 +1,7 @@
 """Counselor side: onboarding, settings, counselees, accept and reject."""
 from telegram.error import TelegramError
 
-from . import common, config, settings, ui
+from . import common, config, reports, settings, ui
 from .common import db
 from .texts import COUNSELOR_MENU, SEXES, idx, sex_of, t
 from .user import valid_nickname
@@ -111,18 +111,17 @@ async def handle(update, context, c, action):
         await settings.show(update, context, c, True)
     elif action == "help":
         await reply(update, t("c_help", lang), reply_markup=menu(c))
-    elif action in ("history", "end", "report"):
+    elif action == "report":
+        await reports.start(update, context, c["user_id"], True, lang)
+    elif action in ("history", "end"):
         if not session or (action != "history" and session["status"] != "active"):
             return await reply(update, no_chat)
         if action == "history":
             await reply(update, await common.history_text(
                 context, user_id=session["user_id"], counselor_id=c["user_id"]) or t("no_history", lang))
-        elif action == "end":
+        else:
             await reply(update, t("confirm_end", lang, name=name), reply_markup=ui.inline(
                 [(t("yes_end", lang), f"end:{session['id']}", "danger"), (t("keep", lang), "keep")]))
-        else:
-            await reply(update, t("c_confirm_report", lang, name=name), reply_markup=ui.inline(
-                [(t("yes_report", lang), f"report:{session['id']}", "danger")]))
     else:
         await reply(update, t("c_menu", lang), reply_markup=menu(c))
 

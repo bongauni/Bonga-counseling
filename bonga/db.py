@@ -6,10 +6,11 @@ import contextvars
 import os
 import time
 
-CACHED = {"users", "counselors", "sessions", "topics", "user_topics", "counselor_topics"}
-READ_ONLY_RPC = {"list_counselors", "free_spots"}
+CACHED = {"blocked", "users", "counselors", "sessions", "topics", "user_topics", "counselor_topics"}
+READ_ONLY_RPC = {"list_counselors", "free_spots", "reportable"}
 RPC_CHANGES = {  # which cached tables each database function can change
-    "create_request": ("sessions",), "close_request": ("sessions",), "expire_requests": ("sessions",),
+    "create_request": ("sessions",), "file_report": (), "block_user": ("blocked", "sessions", "counselors"),
+    "close_request": ("sessions",), "expire_requests": ("sessions",),
     "due_reminders": (), "end_session": ("sessions", "counselors"), "accept_request": ("sessions", "counselors"),
     "remove_counselor": ("sessions", "counselors", "counselor_topics"),
     "reset_user": ("sessions", "counselors", "users", "user_topics")}

@@ -1,11 +1,16 @@
 """Decides who sent an update and where it goes. All lasting state is in the database."""
 import asyncio
 
-from . import admin, common, config, counselor, relay, settings, ui, user
+from . import admin, common, config, counselor, relay, reports, settings, ui, user
 from .common import db
 from .texts import ADMIN_MENU, USER_MENU, action_of, t
 
-ADMIN_ACTIONS = {"stats", "list", "add", "remove", "reset", "broadcast", "mode", "close"}
+ADMIN_ACTIONS = {"stats", "list", "add", "remove", "reset", "broadcast", "reports", "mode", "close"}
+REVIEW = ("rres", "rrm", "rblk", "unblk")
+
+
+async def is_blocked(context, uid):
+    return uid not in config.admin_ids() and bool(await db(context).one("blocked", user_id=uid))
 
 
 async def toggle_counselor_mode(update, context, uid):
@@ -66,6 +71,8 @@ async def start(update, context):
 
 async def show_start(update, context):
     uid = str(update.effective_user.id)
+    if await is_blocked(context, uid):
+        return await update.message.reply_text(t("blocked", await common.lang_of(context, uid)))
     context.user_data.pop("admin", None)
     await claim_invite(context, update.effective_user)
     c = await common.counselor(context, uid)
@@ -100,11 +107,16 @@ async def route(update, context):
     uid = str(update.effective_user.id)
     action = action_of((update.message.text or "").strip())
     is_admin = uid in config.admin_ids()
+    if await is_blocked(context, uid):
+        return await update.message.reply_text(t("blocked", await common.lang_of(context, uid)))
 
     if is_admin and action == "mode":
         return await toggle_counselor_mode(update, context, uid)
     if is_admin and action in ADMIN_ACTIONS:
         if action != "close":
+            if action == "reports":
+                context.user_data.pop("admin", None)
+                return await reports.show(update, context, uid)
             return await admin.handle(update, context, action)
         context.user_data.pop("admin", None)
         return await show_start(update, context)
@@ -174,7 +186,13 @@ async def handle_callback(update, context):
     uid = str(update.effective_user.id)
     verb, _, arg = query.data.partition(":")
     tapped = query.message.message_id
+    if verb in REVIEW:  # keep the other reports on screen
+        if uid in config.admin_ids():
+            await reports.decide(update, context, uid, verb, arg)
+        return
     context.bot.screens.sweep(context.bot, uid, keep=tapped)
+    if await is_blocked(context, uid):
+        return
 
     def close():
         context.bot.screens.drop(context.bot, uid, [tapped])
@@ -237,14 +255,11 @@ async def handle_callback(update, context):
         if s and verb == "endfind" and u:
             await user.show_counselors(update, context, uid, lang)
         return
-    if verb == "report":
-        s = await db(context).one("sessions", id=int(arg))
-        if not s or uid not in (s["user_id"], s["counselor_id"]):
-            return
-        await db(context).insert("reports", {"session_id": s["id"], "reporter_id": uid})
-        await common.alert_admins(context, f"Report on chat #{s['id']} from ID {uid}. "
-                                           f"User {s['user_id']}, counselor {s['counselor_id']}.")
-        return await query.edit_message_text(t("reported", lang))
+    if verb in ("report", "rpick"):  # "report" is the button from the previous version
+        close()
+        return await reports.ask_reason(update, context, int(arg), lang)
+    if verb == "rsn":
+        return await reports.submit(update, context, uid, lang, arg)
 
     if c:
         if verb == "acc":

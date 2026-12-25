@@ -1,7 +1,7 @@
 """Counselee side: onboarding, finding a counselor, requests."""
 import re
 
-from . import clean, common, config, settings, ui
+from . import clean, common, config, reports, settings, ui
 from .common import db
 from .texts import LANGUAGES, SEXES, USER_MENU, action_of, idx, label, sex_of, t
 
@@ -133,10 +133,7 @@ async def handle(update, context, user, action):
         await ask_topics(update, context, uid, lang)
         await store.update("users", {"state": "topics"}, user_id=uid)
     elif action == "report":
-        if not session:
-            return await msg.reply_text(t("not_connected", lang))
-        await msg.reply_text(t("confirm_report", lang), reply_markup=ui.inline(
-            [(t("yes_report", lang), f"report:{session['id']}", "danger")]))
+        await reports.start(update, context, uid, False, lang)
     elif action == "urgent":
         with clean.permanent():
             await msg.reply_text(t("urgent", lang))

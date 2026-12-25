@@ -10,7 +10,7 @@ from types import SimpleNamespace as NS
 import psycopg
 from psycopg.rows import dict_row
 
-from bonga import clean, jobs, relay, router
+from bonga import clean, jobs, relay, reports, router
 from bonga.db import CachedDB
 from telegram import MessageEntity
 
@@ -231,7 +231,8 @@ async def main():
     updates = (ROOT / "sql/003_updates.sql").read_text()
     nicks = (ROOT / "sql/004_unique_nicknames.sql").read_text()
     prefs = (ROOT / "sql/005_settings.sql").read_text()
-    for script in (schema, schema, updates, updates, nicks, nicks, prefs, prefs):  # each is safe to run twice
+    reporting = (ROOT / "sql/006_reports.sql").read_text()
+    for script in (schema, schema, updates, updates, nicks, nicks, prefs, prefs, reporting, reporting):  # each is safe to run twice
         db.execute(script)
     old = db.execute("select * from sessions").fetchall()
     assert len(old) == 1 and old[0]["status"] == "active", old
@@ -536,6 +537,66 @@ async def main():
     assert w.got(71, "Fresh", before)
     assert db.execute("select nickname n, state s from users where user_id='61'").fetchone() == {"n": "Fresh", "s": None}
     print("ok  settings: language, sound, alerts, nickname")
+
+    # Reporting: reasons, after a chat ends, never to the reported person, review, block
+    os.environ["ADMIN_IDS"] = "900"
+    sid = w.session(61, 71)["id"]
+
+    def said(since):
+        return [(c, x) for c, x, *_ in w.bot.log[since:]]
+    before = len(w.bot.log)
+    await w.tap(71, f"end:{sid}")
+    await w.say(71, "Report")
+    await w.tap(71, f"rsn:{sid}:h")
+    alerts = sorted(c for c, x in said(before) if x.startswith("Report #"))
+    assert alerts == sorted(["900", str(ADMIN)]) and any("Fresh" in x and "Harassment" in x for _, x in said(before)), said(before)
+    before = len(w.bot.log)
+    await w.tap(71, f"rsn:{sid}:h")
+    assert not any(x.startswith("Report #") for _, x in said(before))
+    before = len(w.bot.log)
+    await w.tap(22, f"rsn:{sid}:o")  # not a participant
+    assert not any(x.startswith("Report #") for _, x in said(before))
+    rid = db.execute("select id from reports where session_id=%s", (sid,)).fetchone()["id"]
+    await w.say(ADMIN, "Reports")
+    await w.tap(61, f"rblk:{rid}")  # not an admin
+    assert not db.execute("select 1 from blocked").fetchone()
+    await w.tap(ADMIN, f"rblk:{rid}")
+    assert db.execute("select status s from reports where id=%s", (rid,)).fetchone()["s"] == "resolved"
+    before = len(w.bot.log)
+    await w.say(61, "Find Counselor")
+    await w.say(61, "/start")
+    assert w.session(61, 71)["status"] == "ended"
+    assert [x for c, x in said(before) if c == "61"] == ["ከአሁን በኋላ ይህን አገልግሎት መጠቀም አይችሉም።"] * 2
+    await w.tap(ADMIN, "unblk:61")
+    before = len(w.bot.log)
+    await w.say(61, "Help")
+    assert w.got(61, "አማካሪ ፈልግ", before)
+    # a report about an admin goes only to the other admin, who cannot remove them
+    db.execute("insert into sessions (user_id,counselor_id,status,started_at) values ('61',%s,'active',now())", (str(ADMIN),))
+    w.db.clear()
+    boss = w.session(61, ADMIN)["id"]
+    before = len(w.bot.log)
+    await w.tap(61, f"rsn:{boss}:p")
+    assert [c for c, x in said(before) if x.startswith("Report #")] == ["900"]
+    markup = [m for c, x, m, _ in w.bot.log[before:] if x.startswith("Report #")][0]
+    assert [b.text for b in markup.inline_keyboard[0]] == ["Resolve"]
+    before = len(w.bot.log)
+    await reports.show(NS(effective_message=w.message(ADMIN)), w.ctx(ADMIN), str(ADMIN))
+    assert not any(x.startswith("Report #") for _, x in said(before))
+    await w.tap(22, "report:1")  # an old button for someone else's chat only opens the reasons
+    await counselor_signup(w, 81, "Temp", 1)
+    await w.say(61, "/start")
+    w.db.clear()
+    db.execute("update sessions set status='ended', ended_at=now() where user_id='61' and status='active'")
+    tmp = db.execute("insert into sessions (user_id,counselor_id,status,started_at) values ('61','81','active',now()) "
+                     "returning id").fetchone()["id"]
+    w.db.clear()
+    await w.tap(61, f"rsn:{tmp}:i")
+    rid = db.execute("select id from reports where session_id=%s", (tmp,)).fetchone()["id"]
+    await w.tap(ADMIN, f"rrm:{rid}")
+    assert not db.execute("select 1 from counselors where user_id='81'").fetchone()
+    assert db.execute("select status s from sessions where id=%s", (tmp,)).fetchone()["s"] == "ended"
+    print("ok  reports: reasons, after end, routing, block and unblock")
 
     db.execute((ROOT / "sql/002_security.sql").read_text().replace("to service_role", "to postgres")
                .replace(", anon, authenticated", ""))

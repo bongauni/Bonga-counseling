@@ -93,12 +93,18 @@ async def callback(update, context, verb, arg):
     if verb == "rminv":
         await store.delete("counselor_invites", username=arg)
         return await query.edit_message_text(f"Invite for @{arg} cancelled.")
-    name = await common.nickname(context, "counselors", arg)
-    res = await store.rpc("remove_counselor", p_counselor=arg)
+    name = await remove_counselor(context, arg)
+    await query.edit_message_text(f"{name} removed.")
+
+
+async def remove_counselor(context, uid):
+    """Ends their chats, tells the users, and returns the counselor's name."""
+    name = await common.nickname(context, "counselors", uid)
+    res = await db(context).rpc("remove_counselor", p_counselor=uid)
     for row in res["active"]:
         await ui.send(context.bot, row["user_id"],
                       t("ended", await common.lang_of(context, row["user_id"]), name=name))
     for row in res["pending"]:
         await ui.send(context.bot, row["user_id"],
                       t("rejected", await common.lang_of(context, row["user_id"]), name=name))
-    await query.edit_message_text(f"{name} removed.")
+    return name
