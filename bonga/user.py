@@ -124,8 +124,8 @@ async def handle(update, context, user, action):
     elif action == "history":
         await msg.reply_text(await common.history_text(context, user_id=uid) or t("no_history", lang))
     elif action == "topics":
-        await store.update("users", {"state": "topics"}, user_id=uid)
         await ask_topics(update, context, uid, lang)
+        await store.update("users", {"state": "topics"}, user_id=uid)
     elif action == "report":
         if not session:
             return await msg.reply_text(t("not_connected", lang))

@@ -1,4 +1,6 @@
 """Decides who sent an update and where it goes. All lasting state is in the database."""
+import asyncio
+
 from . import admin, common, config, counselor, relay, ui, user
 from .common import db
 from .texts import ADMIN_MENU, USER_MENU, COUNSELOR_MENU, action_of, t
@@ -142,18 +144,26 @@ async def route(update, context):
 
 
 async def toggle_topic(update, context, table, uid, topic_id, lang):
-    chosen = await common.topic_ids(context, table, uid)
+    chosen, topics = await asyncio.gather(common.topic_ids(context, table, uid), common.topics(context))
+    # Show the tick first, then save. This person's next tap waits for the save.
+    await update.callback_query.edit_message_reply_markup(ui.topic_picker(topics, chosen ^ {topic_id}, lang))
     if topic_id in chosen:
         await db(context).delete(table, user_id=uid, topic_id=topic_id)
     else:
         await db(context).insert(table, {"user_id": uid, "topic_id": topic_id})
-    markup = ui.topic_picker(await common.topics(context), chosen ^ {topic_id}, lang)
-    await update.callback_query.edit_message_reply_markup(markup)
 
 
 async def callback(update, context):
     query = update.callback_query
-    await query.answer()
+    answered = asyncio.ensure_future(query.answer())  # stops the button's spinner while we work
+    try:
+        await handle_callback(update, context)
+    finally:
+        await answered
+
+
+async def handle_callback(update, context):
+    query = update.callback_query
     uid = str(update.effective_user.id)
     verb, _, arg = query.data.partition(":")
     tapped = query.message.message_id

@@ -9,7 +9,7 @@
 6. Run `sql/002_security.sql`.
 
 Environment: `BOT_TOKEN`, `SUPABASE_URL`, `SUPABASE_KEY`, `ADMIN_IDS`, optional `SUPER_ADMIN_ID`.
-Run only one copy of the bot.
+Run only one copy of the bot. After editing rows by hand in Supabase, restart it (data is cached for an hour).
 
 ## After deploying
 - Existing users and counselors are asked for a nickname and topics on their next message.
