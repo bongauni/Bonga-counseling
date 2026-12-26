@@ -89,6 +89,7 @@ MESSAGES = {
              "To delete for both of you, reply /del to your own message.",
              "አማካሪ ፈልግ፦ የሚጠይቁትን ይምረጡ።\nጥያቄዎቼ፦ እየጠበቁ ያሉትን ይመልከቱ ወይም ይሰርዙ።\nውይይት ጨርስ፦ ውይይቱን ያብቁ።\n"
              "ርዕሶቼ፦ ርዕሶችዎን ይቀይሩ።\nከተቀበሉ በኋላ እዚህ የሚልኩት ለአማካሪዎ ይደርሳል።\nለሁለታችሁም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።"),
+    "edited": ("edited", "ተስተካክሏል"),
     "edit_failed": ("The other side still sees the old message.", "ሌላኛው ወገን አሁንም የድሮውን መልዕክት ያያል።"),
     "del_how": ("To delete for both of you, reply /del to your own message.",
                 "ለሁለታችሁም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።"),

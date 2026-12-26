@@ -47,10 +47,19 @@ def stored_text(msg, kind):
 
 
 def tagged(tag, text, entities):
-    """Put the bold name on its own line above the text, keeping the sender's formatting."""
+    """Put the name in a quote block above the text, keeping the sender's formatting."""
     head = f"{tag}\n" if text else tag
-    bold = MessageEntity(MessageEntity.BOLD, 0, utf16(tag))
-    return head + (text or ""), [bold, *MessageEntity.shift_entities(head, entities or [])]
+    name = [MessageEntity(kind, 0, utf16(tag)) for kind in (MessageEntity.BLOCKQUOTE, MessageEntity.BOLD)]
+    return head + (text or ""), [*name, *MessageEntity.shift_entities(head, entities or [])]
+
+
+def marked(text, entities, lang, limit):
+    """Add a small "edited" line. Telegram may show no label of its own when a bot edits a message."""
+    note = t("edited", lang)
+    head = f"{text}\n" if text else ""
+    if utf16(head + note) > limit:
+        return text, entities
+    return head + note, [*(entities or []), MessageEntity(MessageEntity.ITALIC, utf16(head), utf16(note))]
 
 
 def side(is_user):
@@ -122,7 +131,8 @@ async def _deliver(context, s, msg, kind, is_user, tag, thread):
                              message_id=msg.message_id, caption=caption, caption_entities=entities, **extra)
         return [(m.message_id, False, True)]
     if tag:  # no room for a name inside it (sticker, video note, very long text)
-        head = await bot.send_message(chat_id=dest, text=f"{tag}:", **extra)
+        text, entities = tagged(tag, None, None)
+        head = await bot.send_message(chat_id=dest, text=text, entities=entities, **extra)
         sent.append((head.message_id, True, False))
     m = await with_reply(bot.copy_message, params, chat_id=dest, from_chat_id=msg.chat_id,
                          message_id=msg.message_id, **extra)
@@ -202,7 +212,8 @@ async def send_album(context, s, is_user, msgs):
     head = []
     if tag and not flags[0][1]:
         with clean.permanent():
-            h = await context.bot.send_message(chat_id=int(s["counselor_id"]), text=f"{tag}:", **extra)
+            text, entities = tagged(tag, None, None)
+            h = await context.bot.send_message(chat_id=int(s["counselor_id"]), text=text, entities=entities, **extra)
         head = [(h.message_id, True, False)]
     sent = await context.bot.send_media_group(
         chat_id=int(s["counselor_id"] if is_user else s["user_id"]), media=media,
@@ -308,18 +319,23 @@ async def edited(update, context):
         return
     other_msg = row[side(not is_user)[1]]
     target = {"chat_id": int(s["counselor_id"] if is_user else s["user_id"]), "message_id": other_msg}
+    receiver = await db(context).one("counselors" if is_user else "users",
+                                     user_id=s["counselor_id" if is_user else "user_id"])
+    other_lang = (receiver or {}).get("language") or "English"
     tag = None
     if row["tagged"]:
         tag = await common.chat_name(context, s)
     try:
         if kind == "text":
             text, entities = tagged(tag, msg.text, msg.entities) if tag else (msg.text, msg.entities)
+            text, entities = marked(text, entities, other_lang, 4096)
             await context.bot.edit_message_text(text=text, entities=entities,
                                                 link_preview_options=msg.link_preview_options, **target)
         elif kind in CAPTIONED:
             caption, entities = msg.caption, msg.caption_entities
             if tag:
                 caption, entities = tagged(tag, caption, entities)
+            caption, entities = marked(caption, entities, other_lang, 1024)
             if kind in MEDIA:  # also covers a replaced file
                 await context.bot.edit_message_media(
                     media=MEDIA[kind](media=file_id_of(msg, kind), caption=caption, caption_entities=entities), **target)

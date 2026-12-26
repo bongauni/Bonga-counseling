@@ -342,7 +342,7 @@ async def main():
     await w.say(V, "hello", entities=[MessageEntity("italic", 0, 5)])
     sent = [c for c in w.bot.calls if c[0] == "send_message" and c[1]["text"].endswith("hello")][-1][1]
     name = sent["text"].split("\n")[0]
-    assert [(e.type, e.offset) for e in sent["entities"]] == [("bold", 0), ("italic", len(name) + 1)]
+    assert [(e.type, e.offset) for e in sent["entities"]] == [("blockquote", 0), ("bold", 0), ("italic", len(name) + 1)]
     before = len(w.bot.log)
     answer = await w.say(B, "I hear you", reply=at_b)  # reply picks Hana, whatever chat was selected
     assert w.got(U, "copy", before) and not w.got(V, "copy", before)
@@ -354,10 +354,10 @@ async def main():
 
     await w.edit(U, hana, "I feel very low")
     assert w.bot.calls[-1][0] == "edit_text" and w.bot.calls[-1][1]["message_id"] == at_b
-    assert w.bot.calls[-1][1]["text"].startswith("Hana\n") and w.bot.calls[-1][1]["text"].endswith("very low")
+    assert w.bot.calls[-1][1]["text"].startswith("Hana\n") and w.bot.calls[-1][1]["text"].endswith("very low\nedited")
     at_u = w.copy_of(B, answer, False)
     await w.edit(B, answer, "I hear you, Hana")
-    assert w.bot.calls[-1][1] == {"chat_id": U, "message_id": at_u, "text": "I hear you, Hana"}
+    assert w.bot.calls[-1][1] == {"chat_id": U, "message_id": at_u, "text": "I hear you, Hana\nedited"}
     await w.delete(B, at_b)  # not the counselor's own message
     assert w.got(B, "reply /del to your own")
     calls = len(w.bot.calls)
