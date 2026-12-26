@@ -1,6 +1,6 @@
 """Keeps the chat for conversation: menus, notices and button presses are removed once used.
 
-Kept: chat messages, request cards until answered, urgent-help text, admin alerts, broadcasts, and the one
+Kept: chat messages, chat started / ended and nickname-change notices, request cards until answered, urgent-help text, admin alerts, broadcasts, and the one
 message that carries the menu buttons (deleting it can hide the buttons on some Telegram apps).
 The list lives in memory: after a restart, messages already on screen stay there."""
 import asyncio
@@ -28,7 +28,7 @@ def permanent():
 
 class Screens:
     def __init__(self):
-        self.temp = {}   # chat id -> {message id: has inline buttons}
+        self.temp = {}   # chat id -> message ids
         self.menu = {}   # chat id -> the message carrying the menu buttons
         self.tasks = set()
         self.enabled = os.environ.get("CLEAN_CHAT", "on").strip().lower() != "off"
@@ -47,13 +47,13 @@ class Screens:
             return  # a request card stays until it is answered
         if isinstance(markup, ReplyKeyboardRemove) and chat in self.menu:
             self.drop(bot, chat, [self.menu.pop(chat)])
-        self.temp.setdefault(chat, {})[message_id] = inline
+        self.temp.setdefault(chat, {})[message_id] = True
 
-    def sweep(self, bot, chat_id, keep=None, notices_only=False):
-        """Remove used screens. notices_only leaves open dialogs for someone who is mid-choice."""
+    def sweep(self, bot, chat_id, keep=None):
+        """Remove used screens. Only the person's own action calls this, so nothing vanishes unread."""
         chat = int(chat_id)
         shown = self.temp.get(chat, {})
-        gone = [m for m, inline in shown.items() if m != keep and not (notices_only and inline)]
+        gone = [m for m in shown if m != keep]
         for m in gone:
             del shown[m]
         self.drop(bot, chat, gone)

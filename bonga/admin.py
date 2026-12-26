@@ -102,7 +102,7 @@ async def remove_counselor(context, uid):
     name = await common.nickname(context, "counselors", uid)
     res = await db(context).rpc("remove_counselor", p_counselor=uid)
     for row in res["active"]:
-        await ui.send(context.bot, row["user_id"],
+        await common.keep_notice(context, row["user_id"],
                       t("ended", await common.lang_of(context, row["user_id"]), name=name))
     for row in res["pending"]:
         await ui.send(context.bot, row["user_id"],

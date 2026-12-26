@@ -100,6 +100,7 @@ MESSAGES = {
     "d_yes": ("Delete Everything", "ሁሉንም አጥፋ"),
     "d_no": ("Keep My Data", "መረጃዬን አቆይ"),
     "d_done": ("Your data was deleted. Send /start to begin again.", "መረጃዎ ጠፍቷል። እንደገና ለመጀመር /start ይላኩ።"),
+    "counselor_renamed": ("Your counselor {old} is now called {new}.", "አማካሪዎ {old} ስማቸውን ወደ {new} ቀይረዋል።"),
     "edited": ("edited", "ተስተካክሏል"),
     "edit_failed": ("The other side still sees the old message.", "ሌላኛው ወገን አሁንም የድሮውን መልዕክት ያያል።"),
     "del_how": ("To delete for both of you, reply /del to your own message.",

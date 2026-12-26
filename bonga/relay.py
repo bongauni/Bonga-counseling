@@ -183,7 +183,6 @@ async def flush(context, uid):
         if not album:
             return
         s, is_user, msgs, lang = album["session"], album["is_user"], album["msgs"], album["lang"]
-        context.bot.screens.sweep(context.bot, s["counselor_id" if is_user else "user_id"], notices_only=True)
         try:
             if len(msgs) == 1:
                 kind = kind_of(msgs[0])
@@ -244,7 +243,6 @@ async def relay(context, s, msg, is_user, lang):
         albums(context)[uid] = album
         context.application.create_task(flush_later(context, uid, album))
         return
-    context.bot.screens.sweep(context.bot, s["counselor_id" if is_user else "user_id"], notices_only=True)
     tag, thread = await destination(context, s, is_user)
     try:
         delivered = await deliver(context, s, msg, kind, is_user, tag, thread)

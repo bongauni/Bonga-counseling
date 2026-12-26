@@ -105,7 +105,7 @@ async def block(context, user_id):
     name = await common.nickname(context, "users", user_id)
     for s in res["active"]:
         c = await db(context).one("counselors", user_id=s["counselor_id"])
-        await ui.send(context.bot, s["counselor_id"], t("ended", common.clang(c), name=name))
+        await common.keep_notice(context, s["counselor_id"], t("ended", common.clang(c), name=name))
     for s in res["pending"]:
         await common.retire_card(context, s, "c_taken", name=name)
     await ui.send(context.bot, user_id, t("blocked", await common.lang_of(context, user_id)))

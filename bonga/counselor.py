@@ -59,6 +59,7 @@ async def onboarding(update, context, c):
         if not await common.claim_nickname(context, "counselors", c["user_id"], " ".join(text.split())):
             return await reply(update, t("nickname_taken", lang))
         if state == "edit_nickname":
+            await settings.tell_users_new_counselor_name(context, c, " ".join(text.split()))
             await go(update, context, c, None)
             return await reply(update, t("s_saved", lang), reply_markup=menu(c))
         await go(update, context, c, "topics" if c.get("sex") else "sex")
@@ -156,10 +157,10 @@ async def accept(update, context, c, sid):
     note = t("c_started", clg, name=user_name)
     if not threads_on(context) and fresh.get("active_session_id") != sid:
         note += " " + t("c_previous", clg)
-    await ui.send(context.bot, c["user_id"], note, message_thread_id=thread)
+    await common.keep_notice(context, c["user_id"], note, message_thread_id=thread)
 
     lang = await common.lang_of(context, uid)
-    await ui.send(context.bot, uid, t("accepted", lang, name=c["nickname"]))
+    await common.keep_notice(context, uid, t("accepted", lang, name=c["nickname"]))
     for other in res["taken"]:
         await common.retire_card(context, other, "c_taken", name=user_name)
     for other in res["full"]:

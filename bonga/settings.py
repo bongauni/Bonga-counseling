@@ -1,4 +1,6 @@
 """One Settings screen for users and counselors: language, sound, alerts and profile."""
+from telegram.error import TelegramError
+
 from . import common, ui
 from .common import db
 from .texts import COUNSELOR_MENU, LANGUAGES, SEXES, USER_MENU, idx, label, t
@@ -72,8 +74,14 @@ async def rename_user(update, context, user, name):
     session = await common.active_session(context, uid)
     if session and name != user.get("nickname"):
         c = await db(context).one("counselors", user_id=session["counselor_id"])
-        await ui.send(context.bot, c["user_id"],
-                      t("c_renamed", common.clang(c), old=user["nickname"], new=name))
+        await common.keep_notice(context, c["user_id"],
+                                 t("c_renamed", common.clang(c), old=user["nickname"], new=name),
+                                 message_thread_id=session.get("thread_id"))
+        if session.get("thread_id"):
+            try:
+                await context.bot.edit_forum_topic(int(c["user_id"]), session["thread_id"], name=name)
+            except TelegramError as e:
+                ui.log.warning("Could not rename thread: %s", e)
     await update.effective_message.reply_text(t("s_saved", lang), reply_markup=ui.menu(USER_MENU, lang))
 
 
@@ -94,3 +102,13 @@ async def delete_data(context, user):
             await common.retire_card(context, res["session"], "c_taken", name=user.get("nickname") or "User")
     await store.rpc("reset_user", p_user=uid)
     await ui.send(context.bot, uid, t("d_done", lang), reply_markup=ui.ReplyKeyboardRemove())
+
+
+async def tell_users_new_counselor_name(context, counselor, new_name):
+    """Users in an open chat learn that the same counselor has a new name."""
+    old = counselor.get("nickname")
+    if not old or old == new_name:
+        return
+    for session in await db(context).select("sessions", {"counselor_id": counselor["user_id"], "status": "active"}):
+        lang = await common.lang_of(context, session["user_id"])
+        await common.keep_notice(context, session["user_id"], t("counselor_renamed", lang, old=old, new=new_name))

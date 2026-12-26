@@ -28,7 +28,7 @@ message to delete it for both sides (within 48 hours). Files stay on Telegram; o
 
 ## Clean chat
 Used menus, notices and button presses are deleted. Chat messages, unanswered request cards, urgent-help text,
-admin alerts, broadcasts and the one message carrying the menu buttons stay. Set `CLEAN_CHAT=off` to stop
+admin alerts, broadcasts and the one message carrying the menu buttons stay. Chat started, ended and nickname-change notices also stay. Set `CLEAN_CHAT=off` to stop
 removing menus and button presses.
 
 ## Deleting data

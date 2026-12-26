@@ -57,6 +57,12 @@ async def topics(context):
     return await db(context).select("topics", order="id")
 
 
+async def keep_notice(context, chat_id, text, **kw):
+    """A notice that explains the conversation (start, end, new name). It is never cleaned up."""
+    with clean.permanent():
+        return await ui.send(context.bot, chat_id, text, **kw)
+
+
 async def alert_admins(context, text):
     with clean.permanent():
         for admin in config.admin_ids():
@@ -97,11 +103,11 @@ async def finish_chat(context, session_id, actor):
     s = res["session"]
     lang = await lang_of(context, s["user_id"])
     user_name = await chat_name(context, s)
-    await ui.send(context.bot, s["user_id"],
+    await keep_notice(context, s["user_id"],
                   t("ended", lang, name=await nickname(context, "counselors", s["counselor_id"])))
     thread = s.get("thread_id")
     c = await db(context).one("counselors", user_id=s["counselor_id"])
-    await ui.send(context.bot, s["counselor_id"], t("ended", clang(c), name=user_name), message_thread_id=thread)
+    await keep_notice(context, s["counselor_id"], t("ended", clang(c), name=user_name), message_thread_id=thread)
     if thread:
         try:
             await context.bot.edit_forum_topic(int(s["counselor_id"]), thread, name=f"{user_name} (ended)")

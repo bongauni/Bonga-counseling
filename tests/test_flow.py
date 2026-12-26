@@ -637,6 +637,30 @@ async def main():
     print("ok  delete my data")
 
     await asyncio.gather(*list(w.bot.screens.tasks))  # let earlier deletions finish first
+    # An offline counselor must still find the name change above the new messages
+    w.bot.screens.enabled = True
+    await user_signup(w, 95, "Before")
+    await counselor_signup(w, 96, "Offline", 1)
+    await w.say(95, "Offline · 1 spot")
+    await w.tap(96, f"acc:{w.session(95, 96)['id']}")
+    await w.say(95, "Settings")
+    await w.tap(95, "set:nickname")
+    await w.say(95, "After")
+    await w.say(95, "are you there?")
+    await asyncio.gather(*list(w.bot.screens.tasks))
+    seen = list(w.bot.visible.get(96, {}).values())
+    assert any("Before" in x and "After" in x for x in seen) and any(x.endswith("are you there?") for x in seen), seen
+    await w.say(96, "hello")  # even after the counselor's own action
+    await asyncio.gather(*list(w.bot.screens.tasks))
+    assert any("Before" in x and "After" in x for x in w.bot.visible[96].values())
+    await w.say(96, "Settings")
+    await w.tap(96, "set:nickname")
+    await w.say(96, "Renamed")
+    await asyncio.gather(*list(w.bot.screens.tasks))
+    await w.say(95, "ok")
+    assert any("Offline" in x and "Renamed" in x for x in w.bot.visible[95].values())
+    print("ok  name changes stay visible to the other side")
+
     w.bot.screens.enabled = False
     w.bot.screens.temp.clear()
     calls = len(w.bot.calls)
