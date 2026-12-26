@@ -233,7 +233,7 @@ async def main():
     nicks = (ROOT / "sql/004_unique_nicknames.sql").read_text()
     prefs = (ROOT / "sql/005_settings.sql").read_text()
     reporting = (ROOT / "sql/006_reports.sql").read_text()
-    for script in (schema, schema, updates, updates, nicks, nicks, prefs, prefs, reporting, reporting):  # each is safe to run twice
+    for script in (schema, schema, updates, updates, nicks, nicks, prefs, prefs, reporting, reporting, *[(ROOT / "sql/007_delete_keeps_reportable.sql").read_text()] * 2):  # each is safe to run twice
         db.execute(script)
     old = db.execute("select * from sessions").fetchall()
     assert len(old) == 1 and old[0]["status"] == "active", old
@@ -611,16 +611,32 @@ async def main():
     before = len(w.bot.log)
     await w.tap(91, "wipe:yes")
     assert w.got(92, "Eraser", before) and w.got(91, "/start", before)
-    for table in ("users", "user_topics", "sessions", "messages", "message_links", "waitlist"):
+    for table in ("users", "user_topics", "messages", "message_links", "waitlist"):
         assert not db.execute(f"select 1 from {table} where user_id='91'").fetchone(), table
-    await user_signup(w, 91, "Eraser")  # the nickname is free again
-    await w.say(91, "Other · 1 spot")
+    kept = db.execute("select id, status, wiped_at from sessions where user_id='91'").fetchall()
+    assert len(kept) == 1 and kept[0]["status"] == "ended" and kept[0]["wiped_at"], kept
+    await user_signup(w, 91, "Newname")  # a new account is not linked to the old chat
+    assert db.execute("select reportable('91', false) r").fetchone()["r"] == []
+    assert [c["name"] for c in db.execute("select reportable('92', true) r").fetchone()["r"]] == [None]
+    before = len(w.bot.log)
+    await w.say(92, "Report")
+    await w.tap(92, f"rsn:{kept[0]['id']}:h")
+    alert = [x for c, x, *_ in w.bot.log[before:] if x.startswith("Report #")][0]
+    assert "(ID 91)" in alert and "Newname" not in alert and "Eraser" not in alert, alert
+    db.execute("update sessions set ended_at = now() - interval '49 hours' where user_id='91'")
+    w.db.clear()
+    await jobs.sweep(w.ctx(0))
+    assert not db.execute("select 1 from sessions where user_id='91'").fetchone()
     await w.tap(91, "wipe:yes")
+    await user_signup(w, 91, "Eraser")  # the old nickname is free again
+    await w.say(91, "Other · 1 spot")
+    await w.tap(91, "wipe:yes")  # with a request still waiting
     assert not db.execute("select 1 from sessions where user_id='91'").fetchone()
     await w.tap(92, "wipe:yes")  # counselors have no such button
     assert db.execute("select 1 from counselors where user_id='92'").fetchone()
     print("ok  delete my data")
 
+    await asyncio.gather(*list(w.bot.screens.tasks))  # let earlier deletions finish first
     w.bot.screens.enabled = False
     w.bot.screens.temp.clear()
     calls = len(w.bot.calls)

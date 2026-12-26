@@ -14,3 +14,4 @@ async def sweep(context):
         c = await db(context).one("counselors", user_id=s["counselor_id"])
         if c and c.get("notify_alerts") is not False:
             await ui.send(context.bot, c["user_id"], t("c_reminder", common.clang(c)))
+    await db(context).rpc("purge_wiped")  # bare records of deleted accounts, after 48 hours

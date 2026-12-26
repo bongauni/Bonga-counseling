@@ -12,13 +12,13 @@ async def start(update, context, uid, is_counselor, lang):
     if not chats:
         return await update.effective_message.reply_text(t("r_none", lang))
     if len(chats) == 1:
-        return await ask_reason(update, context, chats[0]["id"], lang, chats[0]["name"])
-    rows = [[((c["name"] or "-") + (f" ({t('r_ended', lang)})" if c["ended"] else ""), f"rpick:{c['id']}")]
+        return await ask_reason(update, context, chats[0]["id"], lang)
+    rows = [[((c["name"] or t("r_deleted", lang)) + (f" ({t('r_ended', lang)})" if c["ended"] else ""), f"rpick:{c['id']}")]
             for c in chats[:10]]
     await update.effective_message.reply_text(t("r_which", lang), reply_markup=ui.inline(*rows))
 
 
-async def ask_reason(update, context, session_id, lang, name=None):
+async def ask_reason(update, context, session_id, lang):
     rows = [[(t(f"r_{code}", lang), f"rsn:{session_id}:{code}", "danger")] for code in REASONS]
     rows.append([(label("back", lang), "keep")])
     await update.effective_message.reply_text(t("r_why", lang), reply_markup=ui.inline(*rows))
