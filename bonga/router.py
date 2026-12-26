@@ -210,6 +210,14 @@ async def handle_callback(update, context):
     row = c or u
     lang = row.get("language") or "English"
 
+    if verb == "wipe":
+        if c:
+            return
+        close()
+        if arg == "yes":
+            return await settings.delete_data(context, u)
+        return await settings.ask_delete(update, context, u)
+
     if verb in ("tog", "lang", "set"):
         if c and counselor.needs_setup(c):
             return

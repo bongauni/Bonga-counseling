@@ -29,6 +29,7 @@ def panel(row, is_counselor):
                   else (t("set_away", lang), "avail:away")]]
     else:
         rows.append(switch("alerts", "s_alerts"))
+        rows.append([(t("d_button", lang), "wipe:ask", "danger")])
     return text, ui.inline(*rows)
 
 
@@ -74,3 +75,22 @@ async def rename_user(update, context, user, name):
         await ui.send(context.bot, c["user_id"],
                       t("c_renamed", common.clang(c), old=user["nickname"], new=name))
     await update.effective_message.reply_text(t("s_saved", lang), reply_markup=ui.menu(USER_MENU, lang))
+
+
+async def ask_delete(update, context, user):
+    lang = user.get("language") or "English"
+    await update.effective_message.reply_text(t("d_confirm", lang), reply_markup=ui.inline(
+        [(t("d_yes", lang), "wipe:yes", "danger")], [(t("d_no", lang), "keep")]))
+
+
+async def delete_data(context, user):
+    """A user erases themselves. Counselors are told first, so no chat or request is left hanging."""
+    uid, lang, store = user["user_id"], user.get("language") or "English", db(context)
+    for session in await store.select("sessions", {"user_id": uid, "status": "active"}):
+        await common.finish_chat(context, session["id"], uid)
+    for session in await store.select("sessions", {"user_id": uid, "status": "pending"}):
+        res = await store.rpc("close_request", p_session=session["id"], p_actor=uid, p_status="cancelled")
+        if res["result"] == "ok":
+            await common.retire_card(context, res["session"], "c_taken", name=user.get("nickname") or "User")
+    await store.rpc("reset_user", p_user=uid)
+    await ui.send(context.bot, uid, t("d_done", lang), reply_markup=ui.ReplyKeyboardRemove())

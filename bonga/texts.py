@@ -89,6 +89,14 @@ MESSAGES = {
              "To delete for both of you, reply /del to your own message.",
              "አማካሪ ፈልግ፦ የሚጠይቁትን ይምረጡ።\nጥያቄዎቼ፦ እየጠበቁ ያሉትን ይመልከቱ ወይም ይሰርዙ።\nውይይት ጨርስ፦ ውይይቱን ያብቁ።\n"
              "ርዕሶቼ፦ ርዕሶችዎን ይቀይሩ።\nከተቀበሉ በኋላ እዚህ የሚልኩት ለአማካሪዎ ይደርሳል።\nለሁለታችሁም ለማጥፋት ለራስዎ መልዕክት /del ብለው ይመልሱ።"),
+    "d_button": ("Delete My Data", "መረጃዬን አጥፋ"),
+    "d_confirm": ("Delete your account, topics and chat history? Open chats and requests will end. This cannot "
+                  "be undone. Messages already shown in Telegram stay there, and safety reports are kept.",
+                  "መለያዎን፣ ርዕሶችዎን እና የውይይት ታሪክዎን ይጥፉ? ክፍት ውይይቶችና ጥያቄዎች ይዘጋሉ። መመለስ አይቻልም። "
+                  "ቴሌግራም ላይ የታዩ መልዕክቶች እዚያው ይቆያሉ፤ የደህንነት ሪፖርቶችም ይቀመጣሉ።"),
+    "d_yes": ("Delete Everything", "ሁሉንም አጥፋ"),
+    "d_no": ("Keep My Data", "መረጃዬን አቆይ"),
+    "d_done": ("Your data was deleted. Send /start to begin again.", "መረጃዎ ጠፍቷል። እንደገና ለመጀመር /start ይላኩ።"),
     "edited": ("edited", "ተስተካክሏል"),
     "edit_failed": ("The other side still sees the old message.", "ሌላኛው ወገን አሁንም የድሮውን መልዕክት ያያል።"),
     "del_how": ("To delete for both of you, reply /del to your own message.",

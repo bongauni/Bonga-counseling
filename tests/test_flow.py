@@ -599,6 +599,28 @@ async def main():
     assert db.execute("select status s from sessions where id=%s", (tmp,)).fetchone()["s"] == "ended"
     print("ok  reports: reasons, after end, routing, block and unblock")
 
+    await user_signup(w, 91, "Eraser")
+    await counselor_signup(w, 92, "Keeper", 1)
+    await counselor_signup(w, 93, "Other", 1)
+    await w.say(91, "Keeper · 1 spot")
+    await w.tap(92, f"acc:{w.session(91, 92)['id']}")
+    await w.say(91, "secret")
+    await w.say(91, "Settings")
+    await w.tap(91, "wipe:ask")
+    assert db.execute("select 1 from users where user_id='91'").fetchone()  # asking deletes nothing
+    before = len(w.bot.log)
+    await w.tap(91, "wipe:yes")
+    assert w.got(92, "Eraser", before) and w.got(91, "/start", before)
+    for table in ("users", "user_topics", "sessions", "messages", "message_links", "waitlist"):
+        assert not db.execute(f"select 1 from {table} where user_id='91'").fetchone(), table
+    await user_signup(w, 91, "Eraser")  # the nickname is free again
+    await w.say(91, "Other · 1 spot")
+    await w.tap(91, "wipe:yes")
+    assert not db.execute("select 1 from sessions where user_id='91'").fetchone()
+    await w.tap(92, "wipe:yes")  # counselors have no such button
+    assert db.execute("select 1 from counselors where user_id='92'").fetchone()
+    print("ok  delete my data")
+
     w.bot.screens.enabled = False
     w.bot.screens.temp.clear()
     calls = len(w.bot.calls)

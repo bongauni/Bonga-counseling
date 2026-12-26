@@ -31,6 +31,9 @@ Used menus, notices and button presses are deleted. Chat messages, unanswered re
 admin alerts, broadcasts and the one message carrying the menu buttons stay. Set `CLEAN_CHAT=off` to stop
 removing menus and button presses.
 
+## Deleting data
+Users can erase their account and history in Settings. Report records and the block list are kept.
+
 ## Reports
 Reports go to the admins, never to the person they are about. Add a second admin to `ADMIN_IDS`.
 
